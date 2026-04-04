@@ -1,0 +1,399 @@
+{% extends 'base.html' %}
+{% load humanize report_extras %}
+{% block title %}Analítica Avanzada{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>Analítica avanzada</h2>
+        <p>Estadística, tendencias, ANOVA, regresión, proyecciones, alertas e insights con multiselección y filtros compatibles.</p>
+    </div>
+    <a href="{% url 'inicio' %}" class="btn btn-secondary">Volver al inicio</a>
+</div>
+
+<div class="card" style="margin-bottom: 20px;">
+    <form method="get" id="form-filtros">
+        <div class="filters">
+            <div>
+                <label>Fecha inicio</label>
+                <input
+                    type="date"
+                    name="fecha_inicio"
+                    value="{{ filtros.fecha_inicio }}"
+                    min="{{ fecha_min }}"
+                    max="{{ fecha_max }}"
+                >
+            </div>
+
+            <div>
+                <label>Fecha fin</label>
+                <input
+                    type="date"
+                    name="fecha_fin"
+                    value="{{ filtros.fecha_fin }}"
+                    min="{{ fecha_min }}"
+                    max="{{ fecha_max }}"
+                >
+            </div>
+
+            <div>
+                <label>Moneda de visualización</label>
+                <select name="moneda" onchange="this.form.submit()">
+                    <option value="MXN" {% if moneda == 'MXN' %}selected{% endif %}>MXN</option>
+                    <option value="USD" {% if moneda == 'USD' %}selected{% endif %}>USD</option>
+                    <option value="EUR" {% if moneda == 'EUR' %}selected{% endif %}>EUR</option>
+                </select>
+            </div>
+
+            <div>
+                <label>Cliente</label>
+                <select name="cliente" multiple size="8">
+                    {% for item in clientes %}
+                    <option value="{{ item }}" {% if item in filtros.clientes %}selected{% endif %}>{{ item }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div>
+                <label>Vendedor</label>
+                <select name="vendedor" multiple size="8">
+                    {% for item in vendedores %}
+                    <option value="{{ item }}" {% if item in filtros.vendedores %}selected{% endif %}>{{ item }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div>
+                <label>Categoría</label>
+                <select name="categoria" multiple size="8">
+                    {% for item in categorias %}
+                    <option value="{{ item }}" {% if item in filtros.categorias %}selected{% endif %}>{{ item }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div>
+                <label>Método de pago</label>
+                <select name="metodo_pago" multiple size="8">
+                    {% for item in metodos_pago %}
+                    <option value="{{ item }}" {% if item in filtros.metodos_pago %}selected{% endif %}>{{ item }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+
+        <div style="margin-top: 14px; color: var(--muted);">
+            <strong>Periodo disponible:</strong>
+            {% if fecha_min and fecha_max %}
+                del <strong>{{ fecha_min }}</strong> al <strong>{{ fecha_max }}</strong>
+            {% else %}
+                sin fechas disponibles
+            {% endif %}
+        </div>
+
+        <div style="margin-top: 8px; color: var(--muted);">
+            <strong>Moneda activa:</strong> {{ moneda|currency_label }}
+        </div>
+
+        <div style="margin-top: 8px; color: var(--muted);">
+            Mantén presionada la tecla <strong>Ctrl</strong> o <strong>Cmd</strong> para seleccionar múltiples elementos.
+        </div>
+
+        {% if filtros_activos %}
+        <div style="margin-top: 12px; color: var(--muted);">
+            <strong>Filtros activos:</strong><br>
+            {% for texto in filtros_activos %}
+                • {{ texto }}<br>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        <div style="margin-top: 16px; display:flex; gap:10px; flex-wrap:wrap;">
+            <button class="btn btn-primary" type="submit">Aplicar filtros</button>
+            <a href="{% url 'analitica_avanzada' %}" class="btn btn-secondary">Limpiar</a>
+        </div>
+    </form>
+</div>
+
+{% if sin_resultados %}
+<div class="card" style="margin-bottom: 20px;">
+    <p class="empty-state">No hay resultados con la combinación actual. Relaja uno o más filtros para recuperar datos compatibles.</p>
+</div>
+{% endif %}
+
+<div class="grid grid-4" style="margin-bottom: 20px;">
+    <div class="card">
+        <div class="kpi-label">Ventas analizadas</div>
+        <div class="kpi">{{ estadistica.conteo|intcomma }}</div>
+    </div>
+
+    <div class="card">
+        <div class="kpi-label">Monto total ({{ moneda }})</div>
+        <div class="kpi">{{ moneda|currency_symbol }}{{ estadistica.suma|moneyfmt:moneda }}</div>
+    </div>
+
+    <div class="card">
+        <div class="kpi-label">Promedio ({{ moneda }})</div>
+        <div class="kpi">{{ moneda|currency_symbol }}{{ estadistica.promedio|moneyfmt:moneda }}</div>
+    </div>
+
+    <div class="card">
+        <div class="kpi-label">Máximo ({{ moneda }})</div>
+        <div class="kpi">{{ moneda|currency_symbol }}{{ estadistica.maximo|moneyfmt:moneda }}</div>
+    </div>
+</div>
+
+<div class="grid grid-2" style="margin-bottom: 20px;">
+    <div class="card chart-box">
+        <h3>Tendencia mensual</h3>
+        <canvas id="chartTendencia"></canvas>
+    </div>
+
+    <div class="card chart-box">
+        <h3>Estacionalidad promedio</h3>
+        <canvas id="chartEstacionalidad"></canvas>
+    </div>
+</div>
+
+<div class="grid grid-2" style="margin-bottom: 20px;">
+    <div class="card">
+        <h3>ANOVA por categoría</h3>
+        <p><strong>F-stat:</strong> {{ anova.f_stat }}</p>
+        <p><strong>p-value:</strong> {{ anova.p_value }}</p>
+        <p><strong>Grupos:</strong> {{ anova.grupos }}</p>
+        <p style="color: var(--muted);">{{ anova.interpretacion }}</p>
+    </div>
+
+    <div class="card">
+        <h3>Regresión y predicción</h3>
+        <p><strong>Pendiente:</strong> {{ regresion.pendiente }}</p>
+        <p><strong>Intercepto:</strong> {{ regresion.intercepto }}</p>
+        <p><strong>R²:</strong> {{ regresion.r2 }}</p>
+        <p style="color: var(--muted);">{{ regresion.mensaje }}</p>
+
+        <div class="table-wrap" style="margin-top: 14px;">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Periodo futuro</th>
+                        <th>Predicción ({{ moneda }})</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for periodo, valor in predicciones_tabla %}
+                    <tr>
+                        <td>{{ periodo }}</td>
+                        <td>{{ moneda|currency_symbol }}{{ valor|moneyfmt:moneda }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="2" class="empty-state">No hay predicciones disponibles.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="card chart-box" style="margin-bottom: 20px;">
+    <h3>Predicción de ventas</h3>
+    <canvas id="chartPrediccion"></canvas>
+</div>
+
+<div class="grid grid-2" style="margin-bottom: 20px;">
+    <div class="card">
+        <h3>Top vendedores</h3>
+        <div class="table-wrap">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Vendedor</th>
+                        <th>Total ({{ moneda }})</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in proyecciones.vendedores %}
+                    <tr>
+                        <td>
+                            <div class="avatar-row">
+                                <div class="avatar avatar-text">{{ item.nombre|first|upper }}</div>
+                                <div>{{ item.nombre }}</div>
+                            </div>
+                        </td>
+                        <td>{{ moneda|currency_symbol }}{{ item.total|moneyfmt:moneda }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="2" class="empty-state">Sin datos</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>Top sucursales</h3>
+        <div class="table-wrap">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Sucursal</th>
+                        <th>Total ({{ moneda }})</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in proyecciones.sucursales %}
+                    <tr>
+                        <td>{{ item.nombre }}</td>
+                        <td>{{ moneda|currency_symbol }}{{ item.total|moneyfmt:moneda }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="2" class="empty-state">Sin datos</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="grid grid-2" style="margin-bottom: 20px;">
+    <div class="card">
+        <h3>Proyección por categoría</h3>
+        <ul class="list-clean">
+            {% for item in proyecciones.categorias %}
+            <li><strong>{{ item.nombre }}</strong>: {{ moneda|currency_symbol }}{{ item.total|moneyfmt:moneda }}</li>
+            {% empty %}
+            <li>Sin datos</li>
+            {% endfor %}
+        </ul>
+    </div>
+
+    <div class="card">
+        <h3>Proyección por método de pago</h3>
+        <ul class="list-clean">
+            {% for item in proyecciones.metodos_pago %}
+            <li><strong>{{ item.nombre }}</strong>: {{ moneda|currency_symbol }}{{ item.total|moneyfmt:moneda }}</li>
+            {% empty %}
+            <li>Sin datos</li>
+            {% endfor %}
+        </ul>
+    </div>
+</div>
+
+<div class="grid grid-3">
+    <div class="card">
+        <h3>Alertas inteligentes</h3>
+        <ul class="list-clean">
+            {% for alerta in alertas %}
+            <li>{{ alerta }}</li>
+            {% empty %}
+            <li>Sin alertas</li>
+            {% endfor %}
+        </ul>
+    </div>
+
+    <div class="card">
+        <h3>Hallazgos automáticos</h3>
+        <ul class="list-clean">
+            {% for item in hallazgos %}
+            <li>{{ item }}</li>
+            {% empty %}
+            <li>Sin hallazgos</li>
+            {% endfor %}
+        </ul>
+    </div>
+
+    <div class="card">
+        <h3>Recomendaciones</h3>
+        <ul class="list-clean">
+            {% for item in recomendaciones %}
+            <li>{{ item }}</li>
+            {% empty %}
+            <li>Sin recomendaciones</li>
+            {% endfor %}
+        </ul>
+    </div>
+</div>
+
+<script>
+    const tendenciaLabels = {{ tendencia_labels_json|safe }};
+    const tendenciaValores = {{ tendencia_valores_json|safe }};
+    const estacionalidadLabels = {{ estacionalidad_labels_json|safe }};
+    const estacionalidadValores = {{ estacionalidad_valores_json|safe }};
+
+    const predHistLabels = {{ regresion.labels_historico|safe }};
+    const predHistValores = {{ regresion.historico|safe }};
+    const predFutureLabels = {{ regresion.labels_prediccion|safe }};
+    const predFutureValores = {{ regresion.prediccion|safe }};
+
+    const moneda = "{{ moneda }}";
+
+    const tasas = {
+        MXN: 1,
+        USD: 17.20,
+        EUR: 18.90
+    };
+
+    const factor = tasas[moneda] || 1;
+
+    const predHistConvertido = predHistValores.map(v => +(v / factor).toFixed(2));
+    const predFutureConvertido = predFutureValores.map(v => +(v / factor).toFixed(2));
+
+    new Chart(document.getElementById('chartTendencia'), {
+        type: 'line',
+        data: {
+            labels: tendenciaLabels,
+            datasets: [{
+                label: 'Ventas mensuales',
+                data: tendenciaValores,
+                borderColor: '#38bdf8',
+                backgroundColor: 'rgba(56, 189, 248, 0.15)',
+                borderWidth: 2,
+                tension: 0.3
+            }]
+        }
+    });
+
+    new Chart(document.getElementById('chartEstacionalidad'), {
+        type: 'bar',
+        data: {
+            labels: estacionalidadLabels,
+            datasets: [{
+                label: 'Promedio por mes',
+                data: estacionalidadValores,
+                backgroundColor: 'rgba(34, 197, 94, 0.5)',
+                borderColor: '#22c55e',
+                borderWidth: 1
+            }]
+        }
+    });
+
+    new Chart(document.getElementById('chartPrediccion'), {
+        type: 'line',
+        data: {
+            labels: [...predHistLabels, ...predFutureLabels],
+            datasets: [
+                {
+                    label: 'Histórico',
+                    data: [...predHistConvertido, ...Array(predFutureLabels.length).fill(null)],
+                    borderColor: '#38bdf8',
+                    borderWidth: 2,
+                    tension: 0.3
+                },
+                {
+                    label: 'Predicción',
+                    data: [...Array(predHistLabels.length).fill(null), ...predFutureConvertido],
+                    borderColor: '#f59e0b',
+                    borderDash: [8, 5],
+                    borderWidth: 2,
+                    tension: 0.3
+                }
+            ]
+        }
+    });
+</script>
+{% endblock %}

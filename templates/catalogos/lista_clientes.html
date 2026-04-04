@@ -1,0 +1,49 @@
+{% extends 'base.html' %}
+{% block title %}Clientes{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>Lista de clientes</h2>
+        <p>Consulta del catálogo de clientes registrados.</p>
+    </div>
+    <a href="{% url 'inicio' %}" class="btn btn-secondary">Volver al inicio</a>
+</div>
+
+<div class="card">
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Cliente</th>
+                    <th>Correo</th>
+                    <th>Teléfono</th>
+                    <th>Ciudad</th>
+                    <th>Estatus</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for cliente in clientes %}
+                <tr>
+                    <td>{{ cliente.nombre }}</td>
+                    <td>{{ cliente.correo|default:"Sin correo" }}</td>
+                    <td>{{ cliente.telefono|default:"Sin teléfono" }}</td>
+                    <td>{{ cliente.ciudad|default:"Sin ciudad" }}</td>
+                    <td>
+                        {% if cliente.activo %}
+                            <span class="badge badge-success">Activo</span>
+                        {% else %}
+                            <span class="badge badge-muted">Inactivo</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="5" class="empty-state">No hay clientes registrados.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

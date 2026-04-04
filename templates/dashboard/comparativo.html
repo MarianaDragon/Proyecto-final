@@ -1,0 +1,114 @@
+{% extends 'base.html' %}
+{% load humanize report_extras %}
+{% block title %}Comparativo{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>Dashboard comparativo</h2>
+        <p>Comparativo de ventas por categoría, ciudad y método de pago.</p>
+    </div>
+    <a href="{% url 'inicio' %}" class="btn btn-secondary">Volver al dashboard</a>
+</div>
+
+<div class="card" style="margin-bottom: 20px;">
+    <form method="get">
+        <div class="filters">
+            <div>
+                <label>Moneda de visualización</label>
+                <select name="moneda" onchange="this.form.submit()">
+                    <option value="MXN" {% if moneda == 'MXN' %}selected{% endif %}>MXN</option>
+                    <option value="USD" {% if moneda == 'USD' %}selected{% endif %}>USD</option>
+                    <option value="EUR" {% if moneda == 'EUR' %}selected{% endif %}>EUR</option>
+                </select>
+            </div>
+        </div>
+
+        <div style="margin-top: 10px; color: var(--muted);">
+            <strong>Moneda activa:</strong> {{ moneda|currency_label }}
+        </div>
+    </form>
+</div>
+
+<div class="grid grid-3">
+
+    <div class="card">
+        <h3>Por categoría</h3>
+        <div class="table-wrap">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Categoría</th>
+                        <th>Total ({{ moneda }})</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in comparativo_categorias %}
+                    <tr>
+                        <td>{{ item.producto__categoria__nombre }}</td>
+                        <td>{{ moneda|currency_symbol }}{{ item.total|moneyfmt:moneda }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="2" class="empty-state">No hay datos.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>Por ciudad</h3>
+        <div class="table-wrap">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Ciudad</th>
+                        <th>Total ({{ moneda }})</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in comparativo_ciudades %}
+                    <tr>
+                        <td>{{ item.sucursal__ciudad }}</td>
+                        <td>{{ moneda|currency_symbol }}{{ item.total|moneyfmt:moneda }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="2" class="empty-state">No hay datos.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>Por método de pago</h3>
+        <div class="table-wrap">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Método de pago</th>
+                        <th>Total ({{ moneda }})</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in comparativo_metodos %}
+                    <tr>
+                        <td>{{ item.metodo_pago__nombre }}</td>
+                        <td>{{ moneda|currency_symbol }}{{ item.total|moneyfmt:moneda }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="2" class="empty-state">No hay datos.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+{% endblock %}

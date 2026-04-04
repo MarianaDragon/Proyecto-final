@@ -1,0 +1,29 @@
+{% extends 'base.html' %}
+{% block title %}Mercado | SI Ejecutivo{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>Mercado en tiempo real</h2>
+        <p>Espacio reservado para indicadores y monitoreo externo del entorno comercial.</p>
+    </div>
+    <a href="{% url 'inicio' %}" class="btn btn-secondary">Volver al inicio</a>
+</div>
+
+<div class="grid grid-3">
+    <div class="card">
+        <h3>Tendencias del mercado</h3>
+        <p class="empty-state">Aquí puedes colocar indicadores externos, precios, comportamiento por región o referencias del entorno.</p>
+    </div>
+
+    <div class="card">
+        <h3>Competencia / contexto</h3>
+        <p class="empty-state">Vista lista para futuras integraciones o widgets de seguimiento.</p>
+    </div>
+
+    <div class="card">
+        <h3>Observaciones estratégicas</h3>
+        <p class="empty-state">Esta pantalla ya existe para que el módulo no rompa mientras lo desarrollamos después.</p>
+    </div>
+</div>
+{% endblock %}

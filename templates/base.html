@@ -1,0 +1,47 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Sistema de Información{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'css/styles.css' %}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <header class="topbar">
+        <div class="container topbar-inner">
+            <div>
+                <h1 class="brand">SI Ejecutivo</h1>
+                <p class="brand-subtitle">Dashboard, reportes, comparativos y analítica avanzada</p>
+            </div>
+
+            <div class="topbar-right">
+                <nav class="menu">
+                    <a href="{% url 'inicio' %}">Inicio</a>
+                    <a href="{% url 'lista_ventas' %}">Ventas</a>
+                    <a href="{% url 'reporte_mensual' %}">Reporte mensual</a>
+                    <a href="{% url 'dashboard_comparativo' %}">Comparativo</a>
+                    <a href="{% url 'analitica_avanzada' %}">Analítica</a>
+                    <a href="{% url 'lista_productos' %}">Productos</a>
+                    <a href="{% url 'lista_clientes' %}">Clientes</a>
+                    <a href="{% url 'lista_vendedores' %}">Vendedores</a>
+                    <a href="{% url 'lista_sucursales' %}">Sucursales</a>
+                    <a href="{% url 'lista_metodos_pago' %}">Métodos de pago</a>
+                    <a href="{% url 'mercado_tiempo_real' %}">Mercado</a>
+                    <a href="/admin/">Admin</a>
+                </nav>
+
+                <form method="post" action="{% url 'logout' %}" class="logout-form">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-danger">Cerrar sesión</button>
+                </form>
+            </div>
+        </div>
+    </header>
+
+    <main class="container page-content">
+        {% block content %}{% endblock %}
+    </main>
+</body>
+</html>

@@ -1,0 +1,21 @@
+# entorno virtual
+venv/
+
+# python
+__pycache__/
+*.pyc
+
+# base de datos
+db.sqlite3
+
+# VS Code
+.vscode/
+
+# archivos media
+media/
+
+# logs
+*.log
+
+# Windows
+Thumbs.db

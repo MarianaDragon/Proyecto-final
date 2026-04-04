@@ -1,0 +1,39 @@
+{% extends 'base.html' %}
+{% block title %}Sucursales{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>Lista de sucursales</h2>
+        <p>Vista de sedes con imagen dinámica y datos geográficos.</p>
+    </div>
+    <a href="{% url 'inicio' %}" class="btn btn-secondary">Volver al inicio</a>
+</div>
+
+<div class="grid grid-3">
+    {% for sucursal in sucursales %}
+    <div class="card">
+        <img
+            class="sucursal-img"
+            src="https://picsum.photos/seed/{{ sucursal.nombre|urlencode }}-{{ sucursal.ciudad|urlencode }}/600/300"
+            alt="{{ sucursal.nombre }}"
+        >
+        <h3 style="margin-top: 0;">{{ sucursal.nombre }}</h3>
+        <p style="color: var(--muted); margin-bottom: 10px;">
+            {{ sucursal.ciudad }} · {{ sucursal.estado }} · {{ sucursal.pais }}
+        </p>
+        <div>
+            {% if sucursal.activo %}
+                <span class="badge badge-success">Activa</span>
+            {% else %}
+                <span class="badge badge-muted">Inactiva</span>
+            {% endif %}
+        </div>
+    </div>
+    {% empty %}
+    <div class="card">
+        <p class="empty-state">No hay sucursales registradas.</p>
+    </div>
+    {% endfor %}
+</div>
+{% endblock %}

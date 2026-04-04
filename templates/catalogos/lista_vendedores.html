@@ -1,0 +1,58 @@
+{% extends 'base.html' %}
+{% block title %}Vendedores{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>Lista de vendedores</h2>
+        <p>Directorio comercial con identificación visual automática.</p>
+    </div>
+    <a href="{% url 'inicio' %}" class="btn btn-secondary">Volver al inicio</a>
+</div>
+
+<div class="card">
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Vendedor</th>
+                    <th>Correo</th>
+                    <th>Teléfono</th>
+                    <th>Sucursal</th>
+                    <th>Estatus</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for vendedor in vendedores %}
+                <tr>
+                    <td>
+                        <div class="avatar-row">
+                            <img
+                                class="avatar"
+                                src="https://ui-avatars.com/api/?name={{ vendedor.nombre|urlencode }}&background=0f1c2f&color=ffffff&size=128"
+                                alt="{{ vendedor.nombre }}"
+                            >
+                            <div>{{ vendedor.nombre }}</div>
+                        </div>
+                    </td>
+                    <td>{{ vendedor.correo|default:"Sin correo" }}</td>
+                    <td>{{ vendedor.telefono|default:"Sin teléfono" }}</td>
+                    <td>{{ vendedor.sucursal.nombre }}</td>
+                    <td>
+                        {% if vendedor.activo %}
+                            <span class="badge badge-success">Activo</span>
+                        {% else %}
+                            <span class="badge badge-muted">Inactivo</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="5" class="empty-state">No hay vendedores registrados.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

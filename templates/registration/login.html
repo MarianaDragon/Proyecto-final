@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Acceso Ejecutivo</title>
+    <style>
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: Arial, sans-serif;
+            background: radial-gradient(circle at top, #1e3a8a, #0f172a 60%);
+            overflow: hidden;
+            color: #fff;
+        }
+
+        .bg-orb {
+            position: absolute;
+            border-radius: 50%;
+            filter: blur(30px);
+            opacity: .22;
+            animation: float 8s ease-in-out infinite;
+        }
+
+        .orb-1 {
+            width: 280px;
+            height: 280px;
+            background: #3b82f6;
+            top: 8%;
+            left: 10%;
+        }
+
+        .orb-2 {
+            width: 220px;
+            height: 220px;
+            background: #06b6d4;
+            bottom: 10%;
+            right: 12%;
+            animation-delay: 1.5s;
+        }
+
+        .orb-3 {
+            width: 180px;
+            height: 180px;
+            background: #8b5cf6;
+            top: 60%;
+            left: 20%;
+            animation-delay: 3s;
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0px) scale(1); }
+            50% { transform: translateY(-18px) scale(1.03); }
+        }
+
+        .login-card {
+            position: relative;
+            z-index: 2;
+            width: 100%;
+            max-width: 430px;
+            background: rgba(15, 23, 42, 0.88);
+            border: 1px solid rgba(255,255,255,.12);
+            backdrop-filter: blur(18px);
+            border-radius: 24px;
+            padding: 34px;
+            box-shadow: 0 18px 50px rgba(0,0,0,.35);
+            animation: fadeUp .8s ease;
+        }
+
+        @keyframes fadeUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .brand {
+            margin-bottom: 24px;
+        }
+
+        .brand h1 {
+            margin: 0 0 8px 0;
+            font-size: 28px;
+            color: #f8fafc;
+        }
+
+        .brand p {
+            margin: 0;
+            color: #cbd5e1;
+            line-height: 1.5;
+        }
+
+        .field {
+            margin-bottom: 18px;
+        }
+
+        .field label {
+            display: block;
+            margin-bottom: 8px;
+            color: #cbd5e1;
+            font-size: 14px;
+        }
+
+        .field input {
+            width: 100%;
+            padding: 14px 14px;
+            border-radius: 14px;
+            border: 1px solid #334155;
+            background: rgba(15, 23, 42, .95);
+            color: white;
+            font-size: 15px;
+            outline: none;
+            transition: .2s ease;
+        }
+
+        .field input:focus {
+            border-color: #3b82f6;
+            box-shadow: 0 0 0 3px rgba(59,130,246,.20);
+        }
+
+        .btn-login {
+            width: 100%;
+            border: none;
+            border-radius: 14px;
+            padding: 14px;
+            background: linear-gradient(90deg, #2563eb, #06b6d4);
+            color: white;
+            font-size: 15px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: .2s ease;
+        }
+
+        .btn-login:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 10px 24px rgba(37,99,235,.30);
+        }
+
+        .error-box {
+            background: rgba(239,68,68,.14);
+            border: 1px solid rgba(239,68,68,.35);
+            color: #fecaca;
+            padding: 12px 14px;
+            border-radius: 12px;
+            margin-bottom: 16px;
+            font-size: 14px;
+        }
+
+        .note {
+            margin-top: 16px;
+            font-size: 13px;
+            color: #94a3b8;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+    <div class="bg-orb orb-1"></div>
+    <div class="bg-orb orb-2"></div>
+    <div class="bg-orb orb-3"></div>
+
+    <div class="login-card">
+        <div class="brand">
+            <h1>Acceso Ejecutivo</h1>
+            <p>Ingrese sus credenciales para acceder al Sistema de Inteligencia Comercial.</p>
+        </div>
+
+        {% if form.errors %}
+            <div class="error-box">
+                Usuario o contraseña incorrectos.
+            </div>
+        {% endif %}
+
+        <form method="post">
+            {% csrf_token %}
+
+            <div class="field">
+                <label for="id_username">Usuario</label>
+                <input type="text" name="username" id="id_username" required>
+            </div>
+
+            <div class="field">
+                <label for="id_password">Contraseña</label>
+                <input type="password" name="password" id="id_password" required>
+            </div>
+
+            <button type="submit" class="btn-login">Entrar al panel</button>
+        </form>
+
+        <div class="note">
+            Uso exclusivo para dirección y análisis ejecutivo.
+        </div>
+    </div>
+</body>
+</html>

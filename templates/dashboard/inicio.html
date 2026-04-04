@@ -1,0 +1,63 @@
+{% extends 'base.html' %}
+{% block title %}Inicio | SI Ejecutivo{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>Panel principal</h2>
+        <p>Centro de mando del sistema de información ejecutivo.</p>
+    </div>
+</div>
+
+<section class="hero">
+    <div class="card hero-card">
+        <h3>Bienvenido al SI Ejecutivo</h3>
+        <p style="color: var(--muted); line-height: 1.7;">
+            Desde aquí puedes consultar ventas, revisar reportes mensuales, comparar resultados,
+            explorar catálogos y activar la capa de analítica avanzada con predicciones,
+            alertas e insights automáticos.
+        </p>
+        <div style="margin-top: 20px;">
+            <a class="btn btn-primary" href="{% url 'analitica_avanzada' %}">Ir a analítica avanzada</a>
+        </div>
+    </div>
+
+    <div class="card hero-card">
+        <h3>Accesos rápidos</h3>
+        <div class="quick-links" style="margin-top: 14px;">
+            <a href="{% url 'lista_ventas' %}">Ver ventas</a>
+            <a href="{% url 'reporte_mensual' %}">Reporte mensual</a>
+            <a href="{% url 'dashboard_comparativo' %}">Comparativo</a>
+            <a href="{% url 'exportar_ventas_excel' %}">Exportar Excel</a>
+            <a href="{% url 'lista_vendedores' %}">Vendedores</a>
+            <a href="{% url 'lista_sucursales' %}">Sucursales</a>
+        </div>
+    </div>
+</section>
+
+<section class="grid grid-4">
+    <div class="card">
+        <div class="kpi-label">Módulo</div>
+        <div class="kpi">Ventas</div>
+        <p style="color: var(--muted);">Consulta registros y comportamiento comercial.</p>
+    </div>
+
+    <div class="card">
+        <div class="kpi-label">Módulo</div>
+        <div class="kpi">Comparativo</div>
+        <p style="color: var(--muted);">Cruza categoría, ciudad y método de pago.</p>
+    </div>
+
+    <div class="card">
+        <div class="kpi-label">Módulo</div>
+        <div class="kpi">Analítica</div>
+        <p style="color: var(--muted);">ANOVA, regresión, predicción y recomendaciones.</p>
+    </div>
+
+    <div class="card">
+        <div class="kpi-label">Módulo</div>
+        <div class="kpi">Catálogos</div>
+        <p style="color: var(--muted);">Clientes, productos, vendedores y sucursales.</p>
+    </div>
+</section>
+{% endblock %}
