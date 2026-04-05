@@ -1,0 +1,53 @@
+{% extends 'base.html' %}
+{% load humanize %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>Segmentación de clientes</h2>
+        <p>Clasificación de clientes según monto acumulado de compra.</p>
+    </div>
+    <a href="/" class="btn btn-secondary">Volver al dashboard</a>
+</div>
+
+<div class="card">
+    <table class="table-theme">
+        <thead>
+            <tr>
+                <th>Cliente</th>
+                <th>Compras</th>
+                <th>Total acumulado</th>
+                <th>Segmento</th>
+                <th>Acción</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for d in data %}
+            <tr>
+                <td>{{ d.cliente.nombre }}</td>
+                <td>{{ d.cantidad|intcomma }}</td>
+                <td>${{ d.total|floatformat:2|intcomma }}</td>
+                <td>
+                    <span class="badge
+                        {% if d.segmento == 'Premium' %}badge-premium
+                        {% elif d.segmento == 'Frecuente' %}badge-frecuente
+                        {% elif d.segmento == 'Ocasional' %}badge-ocasional
+                        {% else %}badge-inactivo{% endif %}">
+                        {{ d.segmento }}
+                    </span>
+                </td>
+                <td>
+                    <a href="{% url 'historial_cliente' d.cliente.id %}" class="table-link">
+                        Ver historial
+                    </a>
+                </td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="5">No hay clientes registrados.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

@@ -1,0 +1,64 @@
+{% extends 'base.html' %}
+{% load humanize %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>Historial del cliente</h2>
+        <p>Resumen comercial y compras realizadas por el cliente.</p>
+    </div>
+    <a href="{% url 'seguimiento_comercial' %}" class="btn btn-secondary">Volver a CRM</a>
+</div>
+
+<div class="card" style="margin-bottom: 20px;">
+    <h3>{{ cliente.nombre }}</h3>
+    <p><strong>Correo:</strong> {{ cliente.correo|default:"Sin dato" }}</p>
+    <p><strong>Teléfono:</strong> {{ cliente.telefono|default:"Sin dato" }}</p>
+    <p><strong>Ciudad:</strong> {{ cliente.ciudad|default:"Sin dato" }}</p>
+    <p><strong>Estado:</strong> {{ cliente.estado|default:"Sin dato" }}</p>
+</div>
+
+<div class="kpi-grid" style="margin-bottom: 20px;">
+    <div class="card">
+        <h4>Total de compras</h4>
+        <p>{{ total_ventas.cantidad|default:0|intcomma }}</p>
+    </div>
+    <div class="card">
+        <h4>Total facturado</h4>
+        <p>${{ total_ventas.total|default:0|floatformat:2|intcomma }}</p>
+    </div>
+</div>
+
+<div class="card">
+    <h3>Historial de ventas</h3>
+
+    <table class="table-theme">
+        <thead>
+            <tr>
+                <th>Folio</th>
+                <th>Fecha</th>
+                <th>Vendedor</th>
+                <th>Sucursal</th>
+                <th>Método de pago</th>
+                <th>Total</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for v in ventas %}
+            <tr>
+                <td>{{ v.folio }}</td>
+                <td>{{ v.fecha|date:"d/m/Y H:i" }}</td>
+                <td>{{ v.vendedor.nombre }}</td>
+                <td>{{ v.sucursal.nombre }}</td>
+                <td>{{ v.metodo_pago.nombre }}</td>
+                <td>${{ v.total|floatformat:2|intcomma }}</td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="6">No hay ventas registradas para este cliente.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

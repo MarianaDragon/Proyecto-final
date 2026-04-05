@@ -1,0 +1,39 @@
+{% extends 'base.html' %}
+{% load humanize %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>Desempeño por vendedor</h2>
+        <p>Vista comparativa del rendimiento comercial por vendedor.</p>
+    </div>
+    <a href="/" class="btn btn-secondary">Volver al dashboard</a>
+</div>
+
+<div class="card">
+    <table class="table-theme">
+        <thead>
+            <tr>
+                <th>Vendedor</th>
+                <th>Sucursal</th>
+                <th>Número de ventas</th>
+                <th>Total vendido</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for d in data %}
+            <tr>
+                <td>{{ d.vendedor.nombre }}</td>
+                <td>{{ d.vendedor.sucursal.nombre }}</td>
+                <td>{{ d.cantidad|intcomma }}</td>
+                <td>${{ d.total|floatformat:2|intcomma }}</td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="4">No hay vendedores con información disponible.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

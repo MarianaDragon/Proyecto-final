@@ -1,0 +1,65 @@
+{% extends 'base.html' %}
+{% load humanize %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>Seguimiento comercial</h2>
+        <p>Consulta rápida de clientes, última compra y actividad comercial.</p>
+    </div>
+    <a href="/" class="btn btn-secondary">Volver al dashboard</a>
+</div>
+
+<div class="card" style="margin-bottom: 20px;">
+    <form method="get">
+        <div class="filters">
+            <div>
+                <label>Buscar cliente</label>
+                <input type="text" name="q" value="{{ q }}" placeholder="Nombre, correo, teléfono, ciudad o estado">
+            </div>
+            <div style="display:flex; align-items:flex-end;">
+                <button type="submit" class="btn btn-primary">Buscar</button>
+            </div>
+        </div>
+    </form>
+</div>
+
+<div class="card">
+    <table class="table-theme">
+        <thead>
+            <tr>
+                <th>Cliente</th>
+                <th>Última venta</th>
+                <th>Total de compras</th>
+                <th>Total acumulado</th>
+                <th>Historial</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for d in data %}
+            <tr>
+                <td>{{ d.cliente.nombre }}</td>
+                <td>
+                    {% if d.ultima_venta %}
+                        {{ d.ultima_venta.fecha|date:"d/m/Y H:i" }}
+                    {% else %}
+                        <span class="text-muted">Sin ventas</span>
+                    {% endif %}
+                </td>
+                <td>{{ d.cantidad|intcomma }}</td>
+                <td>${{ d.total|floatformat:2|intcomma }}</td>
+                <td>
+                    <a href="{% url 'historial_cliente' d.cliente.id %}" class="table-link">
+                        Abrir CRM
+                    </a>
+                </td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="5">No se encontraron clientes.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

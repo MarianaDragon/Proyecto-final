@@ -59,5 +59,18 @@
         <div class="kpi">Catálogos</div>
         <p style="color: var(--muted);">Clientes, productos, vendedores y sucursales.</p>
     </div>
+
+     <div class="card" style="margin-top: 20px;">
+        <h3>Módulo CRM</h3>
+        <p style="color:#94a3b8; margin-bottom:16px;">
+        Herramientas de seguimiento comercial, segmentación y análisis de clientes.
+        </p>
+
+        <div class="filters">
+            <a href="{% url 'seguimiento_comercial' %}" class="btn btn-secondary">Seguimiento comercial</a>
+            <a href="{% url 'desempeno_vendedores' %}" class="btn btn-secondary">Desempeño por vendedor</a>
+            <a href="{% url 'segmentacion_clientes' %}" class="btn btn-secondary">Segmentación de clientes</a>
+        </div>
+    </div>
 </section>
 {% endblock %}

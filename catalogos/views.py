@@ -25,3 +25,30 @@ def lista_vendedores(request):
 def lista_metodos_pago(request):
     metodos = MetodoPago.objects.all()
     return render(request, 'catalogos/lista_metodos_pago.html', {'metodos': metodos})
+
+def segmentacion_clientes(request):
+
+    clientes = Cliente.objects.all()
+
+    data = []
+
+    for c in clientes:
+
+        ventas = Venta.objects.filter(cliente=c)
+
+        total = ventas.aggregate(
+            total=Sum('total'),
+            cantidad=Count('id')
+        )
+
+        data.append({
+            'cliente': c,
+            'total': total['total'] or 0,
+            'cantidad': total['cantidad'] or 0
+        })
+
+    data = sorted(data, key=lambda x: x['total'], reverse=True)
+
+    return render(request, 'crm/segmentacion_clientes.html', {
+        'data': data
+    })

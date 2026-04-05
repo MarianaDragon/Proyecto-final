@@ -1,5 +1,78 @@
 {% load static %}
 <!DOCTYPE html>
+<style>
+    .table-theme {
+    width: 100%;
+    border-collapse: collapse;
+    background: transparent;
+    color: #f3f4f6;
+}
+
+.table-theme thead th {
+    background: #102544;
+    color: #f9fafb;
+    font-weight: 700;
+    padding: 14px 16px;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+}
+
+.table-theme tbody td {
+    padding: 13px 16px;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+    color: #e5e7eb;
+}
+
+.table-theme tbody tr:hover {
+    background: rgba(255,255,255,0.03);
+}
+
+.table-link {
+    color: #6cb6ff;
+    text-decoration: none;
+    font-weight: 600;
+}
+
+.table-link:hover {
+    color: #93c5fd;
+    text-decoration: underline;
+}
+
+.text-muted {
+    color: #94a3b8;
+}
+
+.badge {
+    display: inline-block;
+    padding: 5px 10px;
+    border-radius: 999px;
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+
+.badge-premium {
+    background: rgba(34, 197, 94, 0.15);
+    color: #86efac;
+    border: 1px solid rgba(34, 197, 94, 0.25);
+}
+
+.badge-frecuente {
+    background: rgba(59, 130, 246, 0.15);
+    color: #93c5fd;
+    border: 1px solid rgba(59, 130, 246, 0.25);
+}
+
+.badge-ocasional {
+    background: rgba(245, 158, 11, 0.15);
+    color: #fcd34d;
+    border: 1px solid rgba(245, 158, 11, 0.25);
+}
+
+.badge-inactivo {
+    background: rgba(148, 163, 184, 0.15);
+    color: #cbd5e1;
+    border: 1px solid rgba(148, 163, 184, 0.25);
+}
+</style>
 <html lang="es">
 <head>
     <meta charset="UTF-8">
