@@ -1,0 +1,50 @@
+{% extends 'base.html' %}
+{% load humanize %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>Alertas por inactividad</h2>
+        <p>Clientes con riesgo de abandono comercial.</p>
+    </div>
+    <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <a href="{% url 'exportar_alertas_excel' %}" class="btn btn-secondary">Exportar Excel</a>
+        <a href="/" class="btn btn-secondary">Volver al dashboard</a>
+    </div>
+</div>
+
+<div class="card">
+    <table class="table-theme">
+        <thead>
+            <tr>
+                <th>Cliente</th>
+                <th>Última venta</th>
+                <th>Total última venta</th>
+                <th>Días inactivo</th>
+                <th>Severidad</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for a in alertas %}
+            <tr>
+                <td>{{ a.cliente.nombre }}</td>
+                <td>{{ a.ultima_venta.fecha|date:"d/m/Y H:i" }}</td>
+                <td>${{ a.ultima_venta.total|floatformat:2|intcomma }}</td>
+                <td>{{ a.dias_inactivo|intcomma }}</td>
+                <td>
+                    {% if a.severidad == 'alta' %}
+                        <span class="badge badge-ocasional">Alta</span>
+                    {% else %}
+                        <span class="badge badge-frecuente">Media</span>
+                    {% endif %}
+                </td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="5">No hay alertas por inactividad.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

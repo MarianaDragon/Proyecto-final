@@ -1,0 +1,84 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>{{ titulo }}</h2>
+        <p>Captura operativa de prospectos desde el sistema.</p>
+    </div>
+    <a href="{% url 'pipeline_prospectos' %}" class="btn btn-secondary">Volver al pipeline</a>
+</div>
+
+<div class="card">
+    <form method="post">
+        {% csrf_token %}
+
+        <div class="filters">
+            <div>
+                <label>Nombre</label>
+                {{ form.nombre }}
+            </div>
+            <div>
+                <label>Empresa</label>
+                {{ form.empresa }}
+            </div>
+            <div>
+                <label>Teléfono</label>
+                {{ form.telefono }}
+            </div>
+            <div>
+                <label>Correo</label>
+                {{ form.correo }}
+            </div>
+            <div>
+                <label>Ciudad</label>
+                {{ form.ciudad }}
+            </div>
+            <div>
+                <label>Estado</label>
+                {{ form.estado }}
+            </div>
+            <div>
+                <label>Vendedor</label>
+                {{ form.vendedor }}
+            </div>
+            <div>
+                <label>Sucursal</label>
+                {{ form.sucursal }}
+            </div>
+            <div>
+                <label>Estatus</label>
+                {{ form.estatus }}
+            </div>
+            <div>
+                <label>Valor estimado</label>
+                {{ form.valor_estimado }}
+            </div>
+            <div>
+                <label>Origen</label>
+                {{ form.origen }}
+            </div>
+            <div>
+                <label>Próxima acción</label>
+                {{ form.proxima_accion }}
+            </div>
+        </div>
+
+        <div style="margin-top: 16px;">
+            <label>Observaciones</label>
+            {{ form.observaciones }}
+        </div>
+
+        <div style="margin-top: 16px;">
+            <label style="display:flex; align-items:center; gap:10px;">
+                {{ form.activo }} Activo
+            </label>
+        </div>
+
+        <div style="margin-top: 20px; display:flex; gap:12px;">
+            <button type="submit" class="btn btn-primary">Guardar prospecto</button>
+            <a href="{% url 'pipeline_prospectos' %}" class="btn btn-secondary">Cancelar</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

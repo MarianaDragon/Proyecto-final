@@ -1,0 +1,64 @@
+{% extends 'base.html' %}
+{% load humanize %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>Score de clientes</h2>
+        <p>Clasificación de valor comercial y actividad reciente.</p>
+    </div>
+    <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <a href="{% url 'exportar_score_clientes_excel' %}" class="btn btn-secondary">Exportar Excel</a>
+        <a href="/" class="btn btn-secondary">Volver al dashboard</a>
+    </div>
+</div>
+
+<div class="card">
+    <table class="table-theme">
+        <thead>
+            <tr>
+                <th>Cliente</th>
+                <th>Compras</th>
+                <th>Total acumulado</th>
+                <th>Última compra</th>
+                <th>Días inactivo</th>
+                <th>Score</th>
+                <th>Nivel</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for d in data %}
+            <tr>
+                <td>{{ d.cliente.nombre }}</td>
+                <td>{{ d.cantidad|intcomma }}</td>
+                <td>${{ d.total|floatformat:2|intcomma }}</td>
+                <td>
+                    {% if d.ultima_fecha %}
+                        {{ d.ultima_fecha|date:"d/m/Y H:i" }}
+                    {% else %}
+                        Sin compras
+                    {% endif %}
+                </td>
+                <td>{{ d.dias_inactivo|default:"-" }}</td>
+                <td>{{ d.score }}</td>
+                <td>
+                    {% if d.nivel == 'A' %}
+                        <span class="badge badge-premium">A</span>
+                    {% elif d.nivel == 'B' %}
+                        <span class="badge badge-frecuente">B</span>
+                    {% elif d.nivel == 'C' %}
+                        <span class="badge badge-ocasional">C</span>
+                    {% else %}
+                        <span class="badge badge-inactivo">D</span>
+                    {% endif %}
+                </td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="7">No hay clientes disponibles.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

@@ -1,0 +1,56 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>Notas CRM</h2>
+        <p>Bitácora de interacción comercial con clientes y prospectos.</p>
+    </div>
+    <a href="/" class="btn btn-secondary">Volver al dashboard</a>
+</div>
+
+<div class="card" style="margin-bottom: 20px;">
+    <form method="get">
+        <div class="filters">
+            <div>
+                <label>Buscar nota</label>
+                <input type="text" name="q" value="{{ q }}" placeholder="Título, contenido, cliente, prospecto o vendedor">
+            </div>
+            <div style="display:flex; align-items:flex-end;">
+                <button type="submit" class="btn btn-primary">Buscar</button>
+            </div>
+        </div>
+    </form>
+</div>
+
+<div class="card">
+    <table class="table-theme">
+        <thead>
+            <tr>
+                <th>Fecha</th>
+                <th>Título</th>
+                <th>Cliente</th>
+                <th>Prospecto</th>
+                <th>Vendedor</th>
+                <th>Nota</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for n in notas %}
+            <tr>
+                <td>{{ n.fecha|date:"d/m/Y H:i" }}</td>
+                <td>{{ n.titulo }}</td>
+                <td>{% if n.cliente %}{{ n.cliente.nombre }}{% else %}-{% endif %}</td>
+                <td>{% if n.prospecto %}{{ n.prospecto.nombre }}{% else %}-{% endif %}</td>
+                <td>{% if n.vendedor %}{{ n.vendedor.nombre }}{% else %}-{% endif %}</td>
+                <td>{{ n.nota }}</td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="6">No hay notas registradas.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

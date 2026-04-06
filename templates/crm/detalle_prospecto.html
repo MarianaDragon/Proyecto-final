@@ -1,0 +1,119 @@
+{% extends 'base.html' %}
+{% load humanize %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>Detalle de prospecto</h2>
+        <p>Ficha comercial, notas y seguimiento.</p>
+    </div>
+    <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <a href="{% url 'editar_prospecto' prospecto.id %}" class="btn btn-secondary">Editar</a>
+        {% if not prospecto.convertido_a_cliente %}
+        <a href="{% url 'convertir_prospecto_cliente' prospecto.id %}" class="btn btn-primary">Convertir a cliente</a>
+        {% endif %}
+        <a href="{% url 'pipeline_prospectos' %}" class="btn btn-secondary">Volver al pipeline</a>
+    </div>
+</div>
+
+<div class="card" style="margin-bottom: 20px;">
+    <h3>{{ prospecto.nombre }}</h3>
+    <p><strong>Empresa:</strong> {{ prospecto.empresa|default:"Sin dato" }}</p>
+    <p><strong>Correo:</strong> {{ prospecto.correo|default:"Sin dato" }}</p>
+    <p><strong>Teléfono:</strong> {{ prospecto.telefono|default:"Sin dato" }}</p>
+    <p><strong>Ciudad:</strong> {{ prospecto.ciudad|default:"Sin dato" }}</p>
+    <p><strong>Estado:</strong> {{ prospecto.estado|default:"Sin dato" }}</p>
+    <p><strong>Vendedor:</strong> {% if prospecto.vendedor %}{{ prospecto.vendedor.nombre }}{% else %}Sin asignar{% endif %}</p>
+    <p><strong>Sucursal:</strong> {% if prospecto.sucursal %}{{ prospecto.sucursal.nombre }}{% else %}Sin asignar{% endif %}</p>
+    <p><strong>Estatus:</strong> {{ prospecto.get_estatus_display }}</p>
+    <p><strong>Score:</strong> {{ prospecto.score_base }}/100</p>
+    <p><strong>Valor estimado:</strong> ${{ prospecto.valor_estimado|floatformat:2|intcomma }}</p>
+    <p><strong>Próxima acción:</strong> {{ prospecto.proxima_accion|date:"d/m/Y"|default:"-" }}</p>
+    <p><strong>Observaciones:</strong> {{ prospecto.observaciones|default:"Sin observaciones" }}</p>
+
+    {% if prospecto.convertido_a_cliente %}
+        <p><strong>Convertido:</strong> Sí</p>
+        <p><strong>Fecha de conversión:</strong> {{ prospecto.fecha_conversion|date:"d/m/Y H:i" }}</p>
+        <p><strong>Cliente generado:</strong> {{ prospecto.cliente.nombre }}</p>
+    {% endif %}
+</div>
+
+<div class="kpi-grid" style="margin-bottom: 20px;">
+    <div class="card">
+        <h4>Notas registradas</h4>
+        <p>{{ notas.count|intcomma }}</p>
+    </div>
+    <div class="card">
+        <h4>Recordatorios</h4>
+        <p>{{ recordatorios.count|intcomma }}</p>
+    </div>
+</div>
+
+<div class="card" style="margin-bottom: 20px;">
+    <h3>Notas comerciales</h3>
+    <table class="table-theme">
+        <thead>
+            <tr>
+                <th>Fecha</th>
+                <th>Título</th>
+                <th>Vendedor</th>
+                <th>Nota</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for n in notas %}
+            <tr>
+                <td>{{ n.fecha|date:"d/m/Y H:i" }}</td>
+                <td>{{ n.titulo }}</td>
+                <td>{% if n.vendedor %}{{ n.vendedor.nombre }}{% else %}-{% endif %}</td>
+                <td>{{ n.nota }}</td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="4">No hay notas registradas.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<div class="card">
+    <h3>Recordatorios de seguimiento</h3>
+    <table class="table-theme">
+        <thead>
+            <tr>
+                <th>Fecha programada</th>
+                <th>Asunto</th>
+                <th>Vendedor</th>
+                <th>Estado</th>
+                <th>Descripción</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for r in recordatorios %}
+            <tr>
+                <td>{{ r.fecha_programada|date:"d/m/Y" }}</td>
+                <td>{{ r.asunto }}</td>
+                <td>{% if r.vendedor %}{{ r.vendedor.nombre }}{% else %}-{% endif %}</td>
+                <td>
+                    {% if r.estado == 'realizado' %}
+                        <span class="badge badge-premium">Realizado</span>
+                    {% elif r.estado == 'pendiente' and r.vencido %}
+                        <span class="badge badge-ocasional">Vencido</span>
+                    {% elif r.estado == 'pendiente' %}
+                        <span class="badge badge-frecuente">Pendiente</span>
+                    {% else %}
+                        <span class="badge badge-inactivo">Cancelado</span>
+                    {% endif %}
+                </td>
+                <td>{{ r.descripcion|default:"-" }}</td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="5">No hay recordatorios registrados.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

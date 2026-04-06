@@ -1,0 +1,49 @@
+{% extends 'base.html' %}
+{% load humanize %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>Panel por rol</h2>
+        <p>Vista resumida según perfil operativo del usuario.</p>
+    </div>
+    <a href="/" class="btn btn-secondary">Volver al dashboard</a>
+</div>
+
+<div class="card" style="margin-bottom: 20px;">
+    <h3>Rol detectado: {{ rol|title }}</h3>
+    <p class="text-muted">
+        El sistema identifica si el usuario pertenece a Admin, Gerente, Vendedor o Usuario general.
+    </p>
+</div>
+
+<div class="kpi-grid">
+    <div class="card">
+        <h4>Total prospectos</h4>
+        <p>{{ total_prospectos|intcomma }}</p>
+    </div>
+    <div class="card">
+        <h4>Total clientes</h4>
+        <p>{{ total_clientes|intcomma }}</p>
+    </div>
+    <div class="card">
+        <h4>Recordatorios pendientes</h4>
+        <p>{{ total_recordatorios|intcomma }}</p>
+    </div>
+    <div class="card">
+        <h4>Alertas de inactividad</h4>
+        <p>{{ total_alertas|intcomma }}</p>
+    </div>
+</div>
+
+<div class="card" style="margin-top:20px;">
+    <h3>Accesos recomendados</h3>
+    <div class="filters">
+        <a href="{% url 'pipeline_prospectos' %}" class="btn btn-secondary">Pipeline</a>
+        <a href="{% url 'recordatorios_crm' %}" class="btn btn-secondary">Recordatorios</a>
+        <a href="{% url 'score_clientes' %}" class="btn btn-secondary">Score clientes</a>
+        <a href="{% url 'alertas_inactividad' %}" class="btn btn-secondary">Alertas</a>
+        <a href="{% url 'prediccion_ventas' %}" class="btn btn-secondary">Predicción ventas</a>
+    </div>
+</div>
+{% endblock %}

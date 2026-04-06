@@ -72,5 +72,34 @@
             <a href="{% url 'segmentacion_clientes' %}" class="btn btn-secondary">Segmentación de clientes</a>
         </div>
     </div>
+    <div class="card" style="margin-top: 20px;">   
+        <h3>CRM Avanzado</h3>
+        <p style="color:#94a3b8; margin-bottom:16px;">
+            Prospectos, notas comerciales, recordatorios y tablero del área comercial.
+        </p>
+        <div class="filters">
+            <a href="{% url 'pipeline_prospectos' %}" class="btn btn-secondary">Pipeline de prospectos</a>
+            <a href="{% url 'notas_clientes' %}" class="btn btn-secondary">Notas CRM</a>
+            <a href="{% url 'recordatorios_crm' %}" class="btn btn-secondary">Recordatorios CRM</a>
+            <a href="{% url 'dashboard_gerencial_crm' %}" class="btn btn-secondary">Dashboard gerencial</a>
+        </div>
+    </div>
+
+    <div class="card" style="margin-top: 20px;">
+    <h3>CRM Ejecutivo</h3>
+    <p style="color:#94a3b8; margin-bottom:16px;">
+        Herramientas finales de seguimiento comercial, score, alertas, predicción y exportación ejecutiva.
+    </p>
+
+    <div class="filters">
+        <a href="{% url 'crear_prospecto' %}" class="btn btn-secondary">Nuevo prospecto</a>
+        <a href="{% url 'pipeline_prospectos' %}" class="btn btn-secondary">Pipeline</a>
+        <a href="{% url 'dashboard_gerencial_crm' %}" class="btn btn-secondary">Dashboard gerencial CRM</a>
+        <a href="{% url 'score_clientes' %}" class="btn btn-secondary">Score de clientes</a>
+        <a href="{% url 'alertas_inactividad' %}" class="btn btn-secondary">Alertas por inactividad</a>
+        <a href="{% url 'prediccion_ventas' %}" class="btn btn-secondary">Predicción de ventas</a>
+        <a href="{% url 'panel_por_rol' %}" class="btn btn-secondary">Panel por rol</a>
+    </div>
+</div>
 </section>
 {% endblock %}

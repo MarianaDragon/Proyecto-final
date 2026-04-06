@@ -28,6 +28,7 @@ urlpatterns = [
     path('usuarios/', include('usuarios.urls')),
     path('reportes/', include('reportes.urls')),
     path('logout/', auth_views.LogoutView.as_view(), name='logout'),
+    path('crm/', include('crm.urls')),
 
 ]
 

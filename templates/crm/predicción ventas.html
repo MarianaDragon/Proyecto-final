@@ -1,0 +1,65 @@
+{% extends 'base.html' %}
+{% load humanize %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>Predicción de ventas</h2>
+        <p>Estimación simple mediante regresión lineal sobre el histórico de ventas.</p>
+    </div>
+    <a href="/" class="btn btn-secondary">Volver al dashboard</a>
+</div>
+
+<div class="kpi-grid" style="margin-bottom: 20px;">
+    <div class="card">
+        <h4>Registros analizados</h4>
+        <p>{{ total_registros|intcomma }}</p>
+    </div>
+    <div class="card">
+        <h4>Pendiente</h4>
+        <p>{{ pendiente|floatformat:4 }}</p>
+    </div>
+    <div class="card">
+        <h4>Intercepto</h4>
+        <p>{{ intercepto|floatformat:2 }}</p>
+    </div>
+    <div class="card">
+        <h4>Predicción siguiente venta</h4>
+        <p>
+            {% if prediccion %}
+                ${{ prediccion|floatformat:2|intcomma }}
+            {% else %}
+                Insuficiente información
+            {% endif %}
+        </p>
+    </div>
+</div>
+
+<div class="card">
+    <h3>Últimas ventas analizadas</h3>
+    <table class="table-theme">
+        <thead>
+            <tr>
+                <th>Folio</th>
+                <th>Fecha</th>
+                <th>Cliente</th>
+                <th>Total</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for v in ultimas_ventas %}
+            <tr>
+                <td>{{ v.folio }}</td>
+                <td>{{ v.fecha|date:"d/m/Y H:i" }}</td>
+                <td>{{ v.cliente.nombre }}</td>
+                <td>${{ v.total|floatformat:2|intcomma }}</td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="4">No hay ventas registradas.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

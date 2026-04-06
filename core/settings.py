@@ -43,6 +43,7 @@ INSTALLED_APPS = [
     'ventas',
     'reportes',
     'dashboard',
+    'crm',
 ]
 
 MIDDLEWARE = [

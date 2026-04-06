@@ -1,0 +1,62 @@
+{% extends 'base.html' %}
+{% load humanize %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>Recordatorios CRM</h2>
+        <p>Control de pendientes comerciales y seguimiento programado.</p>
+    </div>
+    <a href="/" class="btn btn-secondary">Volver al dashboard</a>
+</div>
+
+<div class="kpi-grid" style="margin-bottom: 20px;">
+    <div class="card"><h4>Pendientes</h4><p>{{ pendientes_count|intcomma }}</p></div>
+    <div class="card"><h4>Vencidos</h4><p>{{ vencidos_count|intcomma }}</p></div>
+    <div class="card"><h4>Para hoy</h4><p>{{ hoy_count|intcomma }}</p></div>
+    <div class="card"><h4>Futuros</h4><p>{{ futuros_count|intcomma }}</p></div>
+</div>
+
+<div class="card">
+    <table class="table-theme">
+        <thead>
+            <tr>
+                <th>Fecha</th>
+                <th>Asunto</th>
+                <th>Cliente</th>
+                <th>Prospecto</th>
+                <th>Vendedor</th>
+                <th>Estado</th>
+                <th>Descripción</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for r in recordatorios %}
+            <tr>
+                <td>{{ r.fecha_programada|date:"d/m/Y" }}</td>
+                <td>{{ r.asunto }}</td>
+                <td>{% if r.cliente %}{{ r.cliente.nombre }}{% else %}-{% endif %}</td>
+                <td>{% if r.prospecto %}{{ r.prospecto.nombre }}{% else %}-{% endif %}</td>
+                <td>{% if r.vendedor %}{{ r.vendedor.nombre }}{% else %}-{% endif %}</td>
+                <td>
+                    {% if r.estado == 'realizado' %}
+                        <span class="badge badge-premium">Realizado</span>
+                    {% elif r.estado == 'pendiente' and r.vencido %}
+                        <span class="badge badge-ocasional">Vencido</span>
+                    {% elif r.estado == 'pendiente' %}
+                        <span class="badge badge-frecuente">Pendiente</span>
+                    {% else %}
+                        <span class="badge badge-inactivo">Cancelado</span>
+                    {% endif %}
+                </td>
+                <td>{{ r.descripcion|default:"-" }}</td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="7">No hay recordatorios registrados.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

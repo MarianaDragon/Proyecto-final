@@ -1,0 +1,80 @@
+{% extends 'base.html' %}
+{% load humanize %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>Dashboard gerencial CRM</h2>
+        <p>Resumen ejecutivo del pipeline, ventas y desempeño comercial.</p>
+    </div>
+    <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <a href="{% url 'exportar_dashboard_gerencial_excel' %}" class="btn btn-secondary">Exportar Excel</a>
+        <a href="/" class="btn btn-secondary">Volver al dashboard</a>
+    </div>
+</div>
+
+<div class="kpi-grid" style="margin-bottom: 20px;">
+    <div class="card">
+        <h4>Total prospectos</h4>
+        <p>{{ total_prospectos|intcomma }}</p>
+    </div>
+    <div class="card">
+        <h4>Total clientes</h4>
+        <p>{{ total_clientes|intcomma }}</p>
+    </div>
+    <div class="card">
+        <h4>Valor pipeline</h4>
+        <p>${{ total_pipeline|floatformat:2|intcomma }}</p>
+    </div>
+    <div class="card">
+        <h4>Ventas acumuladas</h4>
+        <p>${{ total_ventas|floatformat:2|intcomma }}</p>
+    </div>
+</div>
+
+<div class="card" style="margin-bottom: 20px;">
+    <h3>Embudo comercial</h3>
+    <table class="table-theme">
+        <thead>
+            <tr>
+                <th>Estatus</th>
+                <th>Cantidad</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for e in estatus_data %}
+            <tr>
+                <td>{{ e.nombre }}</td>
+                <td>{{ e.valor|intcomma }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<div class="card">
+    <h3>Top vendedores</h3>
+    <table class="table-theme">
+        <thead>
+            <tr>
+                <th>Vendedor</th>
+                <th>Ventas</th>
+                <th>Total vendido</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for item in top_vendedores %}
+            <tr>
+                <td>{{ item.vendedor.nombre }}</td>
+                <td>{{ item.cantidad|intcomma }}</td>
+                <td>${{ item.total|floatformat:2|intcomma }}</td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="3">No hay información disponible.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

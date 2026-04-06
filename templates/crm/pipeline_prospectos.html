@@ -1,0 +1,91 @@
+{% extends 'base.html' %}
+{% load humanize %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>Pipeline de prospectos</h2>
+        <p>Vista comercial de oportunidades y avance por etapa.</p>
+    </div>
+    <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <a href="{% url 'crear_prospecto' %}" class="btn btn-primary">Nuevo prospecto</a>
+        <a href="{% url 'exportar_pipeline_excel' %}?q={{ q }}&estatus={{ estatus }}" class="btn btn-secondary">Exportar Excel</a>
+        <a href="/" class="btn btn-secondary">Volver al dashboard</a>
+    </div>
+</div>
+
+<div class="kpi-grid" style="margin-bottom: 20px;">
+    <div class="card"><h4>Nuevos</h4><p>{{ resumen.nuevo|intcomma }}</p></div>
+    <div class="card"><h4>Contactados</h4><p>{{ resumen.contactado|intcomma }}</p></div>
+    <div class="card"><h4>Interesados</h4><p>{{ resumen.interesado|intcomma }}</p></div>
+    <div class="card"><h4>Propuesta</h4><p>{{ resumen.propuesta|intcomma }}</p></div>
+    <div class="card"><h4>Cerrados</h4><p>{{ resumen.cerrado|intcomma }}</p></div>
+    <div class="card"><h4>Perdidos</h4><p>{{ resumen.perdido|intcomma }}</p></div>
+</div>
+
+<div class="card" style="margin-bottom: 20px;">
+    <form method="get">
+        <div class="filters">
+            <div>
+                <label>Buscar</label>
+                <input type="text" name="q" value="{{ q }}" placeholder="Nombre, empresa, correo, teléfono...">
+            </div>
+            <div>
+                <label>Estatus</label>
+                <select name="estatus">
+                    <option value="">Todos</option>
+                    {% for value, label in estatus_opciones %}
+                    <option value="{{ value }}" {% if estatus == value %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div style="display:flex; align-items:flex-end;">
+                <button type="submit" class="btn btn-primary">Filtrar</button>
+            </div>
+        </div>
+    </form>
+</div>
+
+<div class="card">
+    <table class="table-theme">
+        <thead>
+            <tr>
+                <th>Prospecto</th>
+                <th>Empresa</th>
+                <th>Vendedor</th>
+                <th>Estatus</th>
+                <th>Score</th>
+                <th>Valor estimado</th>
+                <th>Convertido</th>
+                <th>Detalle</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for p in prospectos %}
+            <tr>
+                <td>{{ p.nombre }}</td>
+                <td>{{ p.empresa|default:"-" }}</td>
+                <td>{% if p.vendedor %}{{ p.vendedor.nombre }}{% else %}-{% endif %}</td>
+                <td>{{ p.get_estatus_display }}</td>
+                <td>{{ p.score_base }}</td>
+                <td>${{ p.valor_estimado|floatformat:2|intcomma }}</td>
+                <td>
+                    {% if p.convertido_a_cliente %}
+                        <span class="badge badge-premium">Sí</span>
+                    {% else %}
+                        <span class="badge badge-inactivo">No</span>
+                    {% endif %}
+                </td>
+                <td>
+                    <a href="{% url 'detalle_prospecto' p.id %}" class="table-link">Abrir</a>
+                </td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="8">No hay prospectos registrados.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}
