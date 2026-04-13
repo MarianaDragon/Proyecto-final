@@ -1,0 +1,114 @@
+{% extends 'base.html' %}
+{% block title %}Agente guía{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>Agente guía del sistema</h2>
+        <p>
+            Consulta en lenguaje natural, interpretación de KPIs, conclusiones ejecutivas
+            y orientación inteligente dentro del SI.
+        </p>
+    </div>
+
+    <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <a href="{% url 'chatbot_guia' %}?limpiar=1" class="btn btn-secondary">Limpiar conversación</a>
+        <a href="{% url 'inicio' %}" class="btn btn-secondary">Volver al inicio</a>
+    </div>
+</div>
+
+<div class="grid grid-2" style="align-items:start;">
+    <div class="card">
+        <h3 style="margin-top:0;">Haz una pregunta</h3>
+
+        <form method="post">
+            {% csrf_token %}
+            <label for="pregunta" style="display:block; margin-bottom:10px;">Consulta</label>
+            <textarea
+                id="pregunta"
+                name="pregunta"
+                class="form-control"
+                rows="4"
+                placeholder="Ejemplo: ¿Qué vendedor tuvo mejor desempeño este mes?"
+                required
+            ></textarea>
+
+            <div style="margin-top:16px;">
+                <button type="submit" class="btn btn-primary">Consultar</button>
+            </div>
+        </form>
+
+        <hr style="margin:24px 0; border-color:rgba(255,255,255,0.08);">
+
+        <h4 style="margin-top:0;">Ejemplos sugeridos</h4>
+        <div style="display:flex; flex-wrap:wrap; gap:10px;">
+            {% for ejemplo in ejemplos %}
+                <div class="badge badge-muted" style="padding:10px 14px; font-size:0.9rem;">
+                    {{ ejemplo }}
+                </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <div class="card">
+        <h3 style="margin-top:0;">Capacidades del agente</h3>
+        <div style="display:grid; gap:12px;">
+            <div>
+                <strong>Consultas de negocio</strong>
+                <p class="text-muted" style="margin:6px 0 0;">
+                    Mejor vendedor, cliente top, caída por categoría, resúmenes trimestrales.
+                </p>
+            </div>
+
+            <div>
+                <strong>Explicación de KPIs</strong>
+                <p class="text-muted" style="margin:6px 0 0;">
+                    Ticket promedio, conversión, score, pipeline, ANOVA, regresión e inactividad.
+                </p>
+            </div>
+
+            <div>
+                <strong>Orientación interna</strong>
+                <p class="text-muted" style="margin:6px 0 0;">
+                    Ayuda para ubicar módulos como CRM, analítica avanzada, comparativo o reportes.
+                </p>
+            </div>
+
+            <div>
+                <strong>Escalable</strong>
+                <p class="text-muted" style="margin:6px 0 0;">
+                    Ya está listo para evolucionar a integración futura con IA generativa o API externa.
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card" style="margin-top:20px;">
+    <h3 style="margin-top:0;">Conversación</h3>
+
+    {% if historial %}
+        <div style="display:grid; gap:16px;">
+            {% for item in historial %}
+                <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.07); border-radius:14px; padding:16px;">
+                    <div style="margin-bottom:10px;">
+                        <span class="badge badge-success">Usuario</span>
+                    </div>
+                    <div>{{ item.pregunta }}</div>
+                </div>
+
+                <div style="background:rgba(56,189,248,0.08); border:1px solid rgba(56,189,248,0.18); border-radius:14px; padding:16px;">
+                    <div style="margin-bottom:10px;">
+                        <span class="badge" style="background:rgba(56,189,248,.16); color:#bae6fd;">Agente guía</span>
+                    </div>
+                    <div>{{ item.respuesta|safe }}</div>
+                </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <p class="text-muted">
+            Aún no hay preguntas. Escribe una consulta y el agente empezará a interpretar el sistema contigo.
+        </p>
+    {% endif %}
+</div>
+{% endblock %}

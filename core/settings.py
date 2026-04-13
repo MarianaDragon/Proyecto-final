@@ -44,6 +44,7 @@ INSTALLED_APPS = [
     'reportes',
     'dashboard',
     'crm',
+    'asistente',
 ]
 
 MIDDLEWARE = [
