@@ -1,0 +1,9 @@
+{% extends 'base.html' %}
+{% block title %}Error interno{% endblock %}
+{% block content %}
+<div class="card" style="max-width: 700px; margin: 40px auto;">
+    <h2>Error 500</h2>
+    <p class="empty-state">Ocurrió un problema interno. La vista necesita revisión, pero el sistema sigue vivo.</p>
+    <a href="{% url 'inicio' %}" class="btn btn-primary">Volver al inicio</a>
+</div>
+{% endblock %}

@@ -1,0 +1,287 @@
+{% extends 'base.html' %}
+{% load humanize %}
+{% block title %}Analítica | SI Ejecutivo{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>Analítica avanzada</h2>
+        <p>Panel de análisis local con filtros múltiples, conversión de denominación y lectura ejecutiva.</p>
+    </div>
+    <a href="{% url 'inicio' %}" class="btn btn-secondary">Volver al inicio</a>
+</div>
+
+<div class="card" style="margin-bottom:20px;">
+    <form method="get" id="filtros-form">
+        <div class="filters">
+            <div>
+                <label>Fecha inicio</label>
+                <input type="date" name="fecha_inicio" value="{{ fecha_inicio }}">
+            </div>
+
+            <div>
+                <label>Fecha fin</label>
+                <input type="date" name="fecha_fin" value="{{ fecha_fin }}">
+            </div>
+
+            <div>
+                <label>Moneda / denominación</label>
+                <select name="moneda">
+                    <option value="MXN" {% if moneda == 'MXN' %}selected{% endif %}>MXN</option>
+                    <option value="USD" {% if moneda == 'USD' %}selected{% endif %}>USD</option>
+                    <option value="EUR" {% if moneda == 'EUR' %}selected{% endif %}>EUR</option>
+                </select>
+            </div>
+
+            <div style="grid-column: span 2;">
+                <label>Clientes</label>
+                <select name="clientes" id="clientes-select" multiple size="8">
+                    {% for cliente in clientes %}
+                        <option value="{{ cliente.id }}" {% if cliente.id|stringformat:"s" in filtro_clientes %}selected{% endif %}>
+                            {{ cliente.nombre }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div style="grid-column: span 2;">
+                <label>Vendedores</label>
+                <select name="vendedores" id="vendedores-select" multiple size="8">
+                    {% for vendedor in vendedores %}
+                        <option value="{{ vendedor.id }}" {% if vendedor.id|stringformat:"s" in filtro_vendedores %}selected{% endif %}>
+                            {{ vendedor.nombre }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div style="display:flex; align-items:end; gap:10px;">
+                <button type="submit" class="btn btn-primary">Aplicar filtros</button>
+                <a href="{% url 'analitica' %}" class="btn btn-secondary">Limpiar</a>
+            </div>
+        </div>
+    </form>
+</div>
+
+<div class="grid grid-4" style="margin-bottom:20px;">
+    <div class="card">
+        <div class="kpi-label">Ventas totales</div>
+        <div class="kpi">{{ moneda }} {{ total_ventas|floatformat:2|intcomma }}</div>
+    </div>
+    <div class="card">
+        <div class="kpi-label">Operaciones</div>
+        <div class="kpi">{{ total_operaciones|intcomma }}</div>
+    </div>
+    <div class="card">
+        <div class="kpi-label">Ticket promedio</div>
+        <div class="kpi">{{ moneda }} {{ ticket_promedio|floatformat:2|intcomma }}</div>
+    </div>
+    <div class="card">
+        <div class="kpi-label">Venta máxima</div>
+        <div class="kpi">{{ moneda }} {{ venta_maxima|floatformat:2|intcomma }}</div>
+    </div>
+</div>
+
+<div class="grid grid-2">
+    <div class="card">
+        <h3>Tendencia de ventas por periodo</h3>
+        {% if ventas_por_mes %}
+        <canvas id="chartMeses" height="120"></canvas>
+        {% else %}
+        <p class="empty-state">No hay datos suficientes para graficar la tendencia.</p>
+        {% endif %}
+    </div>
+
+    <div class="card">
+        <h3>Lectura ejecutiva</h3>
+        <ul class="list-clean">
+            {% for item in insights %}
+            <li>{{ item }}</li>
+            {% empty %}
+            <li>No hay insights disponibles para el rango actual.</li>
+            {% endfor %}
+        </ul>
+    </div>
+</div>
+
+<div class="grid grid-2" style="margin-top:20px;">
+    <div class="card">
+        <h3>Categorías líderes</h3>
+        <div class="table-wrap">
+            <table class="table-theme">
+                <thead>
+                    <tr>
+                        <th>Categoría</th>
+                        <th>Total</th>
+                        <th>Unidades</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in categorias %}
+                    <tr>
+                        <td>{{ row.producto__categoria__nombre }}</td>
+                        <td>{{ moneda }} {{ row.total|floatformat:2|intcomma }}</td>
+                        <td>{{ row.unidades|intcomma }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="3">Sin datos disponibles.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>Vendedores líderes</h3>
+        <div class="table-wrap">
+            <table class="table-theme">
+                <thead>
+                    <tr>
+                        <th>Vendedor</th>
+                        <th>Total</th>
+                        <th>Operaciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in ranking_vendedores %}
+                    <tr>
+                        <td>{{ row.vendedor__nombre }}</td>
+                        <td>{{ moneda }} {{ row.total|floatformat:2|intcomma }}</td>
+                        <td>{{ row.operaciones|intcomma }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="3">Sin datos disponibles.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="grid grid-2" style="margin-top:20px;">
+    <div class="card">
+        <h3>Sucursales</h3>
+        <div class="table-wrap">
+            <table class="table-theme">
+                <thead>
+                    <tr>
+                        <th>Sucursal</th>
+                        <th>Ciudad</th>
+                        <th>Total</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in sucursales %}
+                    <tr>
+                        <td>{{ row.sucursal__nombre }}</td>
+                        <td>{{ row.sucursal__ciudad }}</td>
+                        <td>{{ moneda }} {{ row.total|floatformat:2|intcomma }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="3">Sin datos disponibles.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>Recomendaciones</h3>
+        <ul class="list-clean">
+            {% for item in recomendaciones %}
+            <li>{{ item }}</li>
+            {% empty %}
+            <li>No hay recomendaciones disponibles.</li>
+            {% endfor %}
+        </ul>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+const labelsMes = {{ labels_mes|safe }};
+const dataMes = {{ data_mes|safe }};
+
+if (document.getElementById('chartMeses')) {
+    new Chart(document.getElementById('chartMeses'), {
+        type: 'line',
+        data: {
+            labels: labelsMes,
+            datasets: [{
+                label: 'Ventas',
+                data: dataMes,
+                tension: 0.35
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: {
+                legend: {
+                    labels: { color: '#e5e7eb' }
+                }
+            },
+            scales: {
+                x: {
+                    ticks: { color: '#cbd5e1' },
+                    grid: { color: 'rgba(148,163,184,.15)' }
+                },
+                y: {
+                    ticks: { color: '#cbd5e1' },
+                    grid: { color: 'rgba(148,163,184,.15)' }
+                }
+            }
+        }
+    });
+}
+
+function getSelectedValues(select) {
+    return Array.from(select.selectedOptions).map(option => option.value);
+}
+
+function rebuildOptions(selectElement, items, selectedValues, labelKey, valueKey) {
+    selectElement.innerHTML = '';
+    items.forEach(item => {
+        const option = document.createElement('option');
+        option.value = item[valueKey];
+        option.textContent = item[labelKey];
+        if (selectedValues.includes(String(item[valueKey]))) {
+            option.selected = true;
+        }
+        selectElement.appendChild(option);
+    });
+}
+
+async function actualizarOpcionesCompatibles() {
+    const fechaInicio = document.querySelector('input[name="fecha_inicio"]').value;
+    const fechaFin = document.querySelector('input[name="fecha_fin"]').value;
+    const clientesSelect = document.getElementById('clientes-select');
+    const vendedoresSelect = document.getElementById('vendedores-select');
+
+    const clientesSeleccionados = getSelectedValues(clientesSelect);
+    const vendedoresSeleccionados = getSelectedValues(vendedoresSelect);
+
+    const params = new URLSearchParams();
+    if (fechaInicio) params.append('fecha_inicio', fechaInicio);
+    if (fechaFin) params.append('fecha_fin', fechaFin);
+    clientesSeleccionados.forEach(v => params.append('clientes', v));
+    vendedoresSeleccionados.forEach(v => params.append('vendedores', v));
+
+    const response = await fetch("{% url 'opciones_filtros' %}?" + params.toString());
+    const data = await response.json();
+
+    rebuildOptions(clientesSelect, data.clientes, clientesSeleccionados, 'nombre', 'id');
+    rebuildOptions(vendedoresSelect, data.vendedores, vendedoresSeleccionados, 'nombre', 'id');
+}
+
+document.getElementById('clientes-select').addEventListener('change', actualizarOpcionesCompatibles);
+document.getElementById('vendedores-select').addEventListener('change', actualizarOpcionesCompatibles);
+document.querySelector('input[name="fecha_inicio"]').addEventListener('change', actualizarOpcionesCompatibles);
+document.querySelector('input[name="fecha_fin"]').addEventListener('change', actualizarOpcionesCompatibles);
+</script>
+{% endblock %}

@@ -1,0 +1,9 @@
+{% extends 'base.html' %}
+{% block title %}Página no encontrada{% endblock %}
+{% block content %}
+<div class="card" style="max-width: 700px; margin: 40px auto;">
+    <h2>Error 404</h2>
+    <p class="empty-state">La ruta solicitada no existe o fue movida.</p>
+    <a href="{% url 'inicio' %}" class="btn btn-primary">Volver al inicio</a>
+</div>
+{% endblock %}

@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+
+{% block content %}
+
+<h2>Agente IA</h2>
+
+<form method="post" action="{% url 'asistente_run' %}">
+    {% csrf_token %}
+    <textarea name="consulta" rows="4" style="width:100%;"></textarea>
+    <button type="submit">Ejecutar</button>
+</form>
+
+<form method="post" action="{% url 'asistente_importar' %}" enctype="multipart/form-data">
+    {% csrf_token %}
+    <input type="file" name="archivo">
+    <button type="submit">Importar CSV</button>
+</form>
+
+<form method="post" action="{% url 'asistente_confirmar' %}">
+    {% csrf_token %}
+    <button type="submit">Confirmar acción</button>
+</form>
+
+{% endblock %}

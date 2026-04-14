@@ -1,29 +1,141 @@
 {% extends 'base.html' %}
+{% load humanize %}
 {% block title %}Mercado | SI Ejecutivo{% endblock %}
 
 {% block content %}
 <div class="page-header">
     <div>
         <h2>Mercado en tiempo real</h2>
-        <p>Espacio reservado para indicadores y monitoreo externo del entorno comercial.</p>
+        <p>Monitoreo ejecutivo del comportamiento comercial reciente.</p>
     </div>
     <a href="{% url 'inicio' %}" class="btn btn-secondary">Volver al inicio</a>
+</div>
+
+<div class="grid grid-4" style="margin-bottom: 18px;">
+    <div class="card">
+        <div class="kpi-label">Ventas recientes</div>
+        <div class="kpi">${{ total_actual|floatformat:2|intcomma }}</div>
+    </div>
+    <div class="card">
+        <div class="kpi-label">Operaciones</div>
+        <div class="kpi">{{ cantidad_actual|intcomma }}</div>
+    </div>
+    <div class="card">
+        <div class="kpi-label">Ticket promedio</div>
+        <div class="kpi">${{ ticket_promedio|floatformat:2|intcomma }}</div>
+    </div>
+    <div class="card">
+        <div class="kpi-label">Variación</div>
+        <div class="kpi">
+            {% if variacion > 0 %}+{% endif %}{{ variacion|floatformat:2 }}%
+        </div>
+    </div>
 </div>
 
 <div class="grid grid-3">
     <div class="card">
         <h3>Tendencias del mercado</h3>
-        <p class="empty-state">Aquí puedes colocar indicadores externos, precios, comportamiento por región o referencias del entorno.</p>
+        {% if top_categorias %}
+        <div class="table-wrap">
+            <table class="table-theme">
+                <thead>
+                    <tr>
+                        <th>Categoría</th>
+                        <th>Ingreso</th>
+                        <th>Unidades</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in top_categorias %}
+                    <tr>
+                        <td>{{ item.producto__categoria__nombre }}</td>
+                        <td>${{ item.total_vendido|floatformat:2|intcomma }}</td>
+                        <td>{{ item.unidades|intcomma }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="empty-state">No hay datos suficientes para mostrar tendencias.</p>
+        {% endif %}
     </div>
 
     <div class="card">
         <h3>Competencia / contexto</h3>
-        <p class="empty-state">Vista lista para futuras integraciones o widgets de seguimiento.</p>
+        {% if top_sucursales %}
+        <div class="table-wrap">
+            <table class="table-theme">
+                <thead>
+                    <tr>
+                        <th>Sucursal</th>
+                        <th>Ciudad</th>
+                        <th>Ingreso</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in top_sucursales %}
+                    <tr>
+                        <td>{{ item.sucursal__nombre }}</td>
+                        <td>{{ item.sucursal__ciudad }}</td>
+                        <td>${{ item.total_vendido|floatformat:2|intcomma }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="empty-state">No hay actividad reciente por sucursal.</p>
+        {% endif %}
     </div>
 
     <div class="card">
         <h3>Observaciones estratégicas</h3>
-        <p class="empty-state">Esta pantalla ya existe para que el módulo no rompa mientras lo desarrollamos después.</p>
+        {% if observaciones %}
+            <ul class="list-clean">
+                {% for obs in observaciones %}
+                <li>{{ obs }}</li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="empty-state">Aún no hay observaciones generadas.</p>
+        {% endif %}
+    </div>
+</div>
+
+<div class="grid grid-2" style="margin-top: 18px;">
+    <div class="card">
+        <h3>Vendedores destacados</h3>
+        {% if top_vendedores %}
+            <ul class="list-clean">
+                {% for item in top_vendedores %}
+                <li>
+                    <strong>{{ item.vendedor__nombre }}</strong> ·
+                    ${{ item.total_vendido|floatformat:2|intcomma }} ·
+                    {{ item.operaciones }} operaciones
+                </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="empty-state">Sin información reciente.</p>
+        {% endif %}
+    </div>
+
+    <div class="card">
+        <h3>Métodos de pago dominantes</h3>
+        {% if metodos_pago %}
+            <ul class="list-clean">
+                {% for item in metodos_pago %}
+                <li>
+                    <strong>{{ item.metodo_pago__nombre }}</strong> ·
+                    ${{ item.total_vendido|floatformat:2|intcomma }} ·
+                    {{ item.operaciones }} operaciones
+                </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="empty-state">Sin información reciente.</p>
+        {% endif %}
     </div>
 </div>
 {% endblock %}

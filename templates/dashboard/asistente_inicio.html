@@ -1,0 +1,81 @@
+{% extends 'base.html' %}
+{% block title %}Agente guía | SI Ejecutivo{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h2>Agente guía</h2>
+        <p>Asistente ejecutivo local para interpretar la situación de la empresa y ejecutar acciones controladas.</p>
+    </div>
+    <a href="{% url 'inicio' %}" class="btn btn-secondary">Volver al inicio</a>
+</div>
+
+<div class="grid grid-2">
+    <div class="card">
+        <h3>Consulta ejecutiva</h3>
+        <form method="post" action="{% url 'asistente_ejecutar' %}">
+            {% csrf_token %}
+            <label for="consulta">Escribe una instrucción o pregunta</label>
+            <textarea
+                id="consulta"
+                name="consulta"
+                rows="7"
+                class="form-control"
+                style="width:100%; margin-top:10px; border-radius:16px; padding:16px; background:#07182b; color:#fff; border:1px solid rgba(148,163,184,.25);"
+                placeholder="Ejemplos:
+Dime la situación de la empresa
+Analiza la situación de la empresa y recomiéndame acciones concretas
+Exporta ventas
+Abre comparativo
+Mejor vendedor
+Crear cliente Comercial Delta
+Desactivar cliente Público General"
+            ></textarea>
+
+            <div style="margin-top:16px; display:flex; gap:12px; flex-wrap:wrap;">
+                <button type="submit" class="btn btn-primary">Analizar / Ejecutar</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="card">
+        <h3>Consultas sugeridas</h3>
+        <div style="display:grid; gap:10px;">
+            <div class="message-card">Dime la situación de la empresa</div>
+            <div class="message-card">Analiza la situación de la empresa y recomiéndame acciones concretas</div>
+            <div class="message-card">Resumen general</div>
+            <div class="message-card">Mejor vendedor</div>
+            <div class="message-card">Exporta ventas</div>
+            <div class="message-card">Abre analítica</div>
+        </div>
+    </div>
+</div>
+
+{% if respuesta %}
+<div class="card" style="margin-top:20px;">
+    <h3>{{ titulo_respuesta }}</h3>
+    <div class="message-card" style="margin-top:12px;">
+        {{ respuesta }}
+    </div>
+
+    {% if recomendaciones %}
+    <div style="margin-top:16px;">
+        <h4>Recomendaciones</h4>
+        <ul class="list-clean">
+            {% for rec in recomendaciones %}
+            <li>{{ rec }}</li>
+            {% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+
+    {% if confirmacion_pendiente %}
+    <form method="post" action="{% url 'asistente_confirmar' %}" style="margin-top:16px; display:flex; gap:12px; flex-wrap:wrap;">
+        {% csrf_token %}
+        <button type="submit" name="decision" value="confirmar" class="btn btn-primary">Confirmar acción</button>
+        <button type="submit" name="decision" value="cancelar" class="btn btn-danger">Cancelar</button>
+    </form>
+    {% endif %}
+</div>
+{% endif %}
+{% endblock %}

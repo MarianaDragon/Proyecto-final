@@ -1,173 +1,60 @@
 {% load static %}
 <!DOCTYPE html>
-<style>
-    .table-theme {
-    width: 100%;
-    border-collapse: collapse;
-    background: transparent;
-    color: #f3f4f6;
-}
-
-.table-theme thead th {
-    background: #102544;
-    color: #f9fafb;
-    font-weight: 700;
-    padding: 14px 16px;
-    border-bottom: 1px solid rgba(255,255,255,0.08);
-}
-
-.table-theme tbody td {
-    padding: 13px 16px;
-    border-bottom: 1px solid rgba(255,255,255,0.06);
-    color: #e5e7eb;
-}
-
-.table-theme tbody tr:hover {
-    background: rgba(255,255,255,0.03);
-}
-
-.table-link {
-    color: #6cb6ff;
-    text-decoration: none;
-    font-weight: 600;
-}
-
-.table-link:hover {
-    color: #93c5fd;
-    text-decoration: underline;
-}
-
-.text-muted {
-    color: #94a3b8;
-}
-
-.badge {
-    display: inline-block;
-    padding: 5px 10px;
-    border-radius: 999px;
-    font-size: 0.85rem;
-    font-weight: 700;
-}
-
-.badge-premium {
-    background: rgba(34, 197, 94, 0.15);
-    color: #86efac;
-    border: 1px solid rgba(34, 197, 94, 0.25);
-}
-
-.badge-frecuente {
-    background: rgba(59, 130, 246, 0.15);
-    color: #93c5fd;
-    border: 1px solid rgba(59, 130, 246, 0.25);
-}
-
-.badge-ocasional {
-    background: rgba(245, 158, 11, 0.15);
-    color: #fcd34d;
-    border: 1px solid rgba(245, 158, 11, 0.25);
-}
-
-.badge-inactivo {
-    background: rgba(148, 163, 184, 0.15);
-    color: #cbd5e1;
-    border: 1px solid rgba(148, 163, 184, 0.25);
-}
-.form-control {
-    width: 100%;
-    padding: 10px 12px;
-    border-radius: 8px;
-    border: 1px solid rgba(255,255,255,0.10);
-    background: #0f223d;
-    color: #f3f4f6;
-    box-sizing: border-box;
-}
-
-.form-control:focus {
-    outline: none;
-    border-color: #60a5fa;
-    box-shadow: 0 0 0 2px rgba(96,165,250,0.15);
-}
-
-.form-check-input {
-    width: 16px;
-    height: 16px;
-}
-
-.messages-wrapper {
-    margin-bottom: 20px;
-}
-
-.message-card {
-    background: rgba(29, 78, 216, 0.15);
-    border: 1px solid rgba(96,165,250,0.25);
-    color: #dbeafe;
-    border-radius: 12px;
-    padding: 12px 16px;
-    margin-bottom: 10px;
-}
-</style>
 <html lang="es">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}Sistema de Información{% endblock %}</title>
+    <title>{% block title %}SI Ejecutivo{% endblock %}</title>
     <link rel="stylesheet" href="{% static 'css/styles.css' %}">
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body>
-    <header class="topbar">
-        <div class="container topbar-inner">
-            <div>
-                <h1 class="brand">SI Ejecutivo</h1>
-                <p class="brand-subtitle">Dashboard, reportes, comparativos y analítica avanzada</p>
+    <div class="app-shell">
+        <header class="site-header">
+            <div class="brand-block">
+                <h1>SI Ejecutivo</h1>
+                <p>Dashboard, reportes, comparativos y analítica avanzada</p>
             </div>
 
-            <div class="topbar-right">
-                <nav class="menu">
-                    <a href="{% url 'inicio' %}">Inicio</a>
-                    <a href="{% url 'lista_ventas' %}">Ventas</a>
-                    <a href="{% url 'reporte_mensual' %}">Reporte mensual</a>
-                    <a href="{% url 'dashboard_comparativo' %}">Comparativo</a>
-                    <a href="{% url 'analitica_avanzada' %}">Analítica</a>
-                     <a href="{% url 'chatbot_guia' %}">Agente guía</a>
-                    <a href="{% url 'lista_productos' %}">Productos</a>
-                    <a href="{% url 'lista_clientes' %}">Clientes</a>
-                    <a href="{% url 'lista_vendedores' %}">Vendedores</a>
-                    <a href="{% url 'lista_sucursales' %}">Sucursales</a>
-                    <a href="{% url 'lista_metodos_pago' %}">Métodos de pago</a>
-                    <a href="{% url 'mercado_tiempo_real' %}">Mercado</a>
-                    <a href="/admin/">Admin</a>
-                </nav>
+            {% if user.is_authenticated %}
+            <nav class="top-nav">
+                <a href="{% url 'inicio' %}">Inicio</a>
+                <a href="{% url 'lista_ventas' %}">Ventas</a>
+                <a href="{% url 'reporte_mensual' %}">Reporte mensual</a>
+                <a href="{% url 'comparativo' %}">Comparativo</a>
+                <a href="{% url 'analitica' %}">Analítica</a>
+                <a href="{% url 'asistente_inicio' %}">Agente guía</a>
+                <a href="{% url 'lista_productos' %}">Productos</a>
+                <a href="{% url 'lista_clientes' %}">Clientes</a>
+                <a href="{% url 'lista_vendedores' %}">Vendedores</a>
+                <a href="{% url 'lista_sucursales' %}">Sucursales</a>
+                <a href="{% url 'lista_metodos_pago' %}">Métodos de pago</a>
+                <a href="{% url 'mercado_tiempo_real' %}">Mercado</a>
+                {% if user.is_staff %}
+                    <a href="{% url 'admin:index' %}">Admin</a>
+                {% endif %}
+            </nav>
 
-                <form method="post" action="{% url 'logout' %}" class="logout-form">
+            <div class="session-box">
+                <span class="user-badge">{{ user.username }}</span>
+                <form method="post" action="{% url 'logout' %}">
                     {% csrf_token %}
                     <button type="submit" class="btn btn-danger">Cerrar sesión</button>
                 </form>
             </div>
-        </div>
-    </header>
+            {% endif %}
+        </header>
 
-    <main class="container page-content">
-                {% if messages %}
-            <div style="margin-bottom: 20px;">
+        <main class="main-content">
+            {% if messages %}
+            <div class="messages-wrapper">
                 {% for message in messages %}
-                <div class="card" style="padding: 12px 16px; margin-bottom: 10px;">
-                {{ message }}
+                    <div class="message-card">{{ message }}</div>
+                {% endfor %}
             </div>
-            {% endfor %}
-    </div>
-        {% endif %}
+            {% endif %}
 
-    {% if messages %}
-    <div class="messages-wrapper">
-        {% for message in messages %}
-            <div class="message-card">
-                {{ message }}
-            </div>
-        {% endfor %}
+            {% block content %}{% endblock %}
+        </main>
     </div>
-        {% endif %}
-        {% block content %}{% endblock %}
-    </main>
 </body>
 </html>
