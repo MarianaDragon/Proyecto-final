@@ -1,19 +1,21 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, date
 from decimal import Decimal, ROUND_HALF_UP
 import json
+import requests
 import re
+from io import BytesIO
 
 from django.contrib.auth.decorators import login_required
-from django.contrib import messages
-from django.db.models import Sum, Count, Avg, Max
+from django.db.models import Sum, Count, Avg, Max, Min
 from django.db.models.functions import ExtractYear, ExtractMonth
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render, redirect
-from openpyxl import Workbook
+from django.views.decorators.http import require_POST
+from openpyxl import Workbook, load_workbook
+from .models import IndicadorMercado
 
-from catalogos.models import Cliente, Vendedor
+from catalogos.models import Cliente, Vendedor, Producto, Categoria, Sucursal, MetodoPago
 from ventas.models import Venta, DetalleVenta
-from django.utils import timezone
 
 
 # =========================================================
@@ -21,6 +23,10 @@ from django.utils import timezone
 # =========================================================
 
 def aplicar_filtros_ventas(queryset, fecha_inicio='', fecha_fin='', cliente_id='', vendedor_id=''):
+    """
+    Aplica filtros simples sobre ventas.
+    Esta versión se usa cuando el filtro es único (no múltiple).
+    """
     if fecha_inicio:
         queryset = queryset.filter(fecha__date__gte=fecha_inicio)
 
@@ -37,36 +43,19 @@ def aplicar_filtros_ventas(queryset, fecha_inicio='', fecha_fin='', cliente_id='
 
 
 def porcentaje(parte, total):
+    """
+    Calcula porcentaje con protección ante división entre cero.
+    """
     if not total:
         return Decimal('0')
     return (parte / total) * Decimal('100')
 
 
-def convertir_monto(monto, moneda_origen, moneda_destino):
-    tasas_base_mxn = {
-        'MXN': Decimal('1.0'),
-        'USD': Decimal('20.00'),
-        'EUR': Decimal('22.22'),
-    }
-
-    monto = Decimal(str(monto or 0))
-
-    if moneda_origen not in tasas_base_mxn:
-        raise ValueError(f"Moneda origen no soportada: {moneda_origen}")
-
-    if moneda_destino not in tasas_base_mxn:
-        raise ValueError(f"Moneda destino no soportada: {moneda_destino}")
-
-    if moneda_origen == moneda_destino:
-        return monto.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-
-    monto_en_mxn = monto * tasas_base_mxn[moneda_origen] if moneda_origen != 'MXN' else monto
-    monto_convertido = monto_en_mxn / tasas_base_mxn[moneda_destino] if moneda_destino != 'MXN' else monto_en_mxn
-
-    return monto_convertido.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-
-
 def calcular_salud_comercial(diagnosticos):
+    """
+    Genera una puntuación simple de salud comercial
+    con base en alertas, avisos y fortalezas.
+    """
     puntuacion = 100
 
     for d in diagnosticos:
@@ -96,6 +85,9 @@ def calcular_salud_comercial(diagnosticos):
 
 
 def generar_diagnostico_inteligente(ventas_filtradas):
+    """
+    Genera observaciones automáticas sobre el comportamiento comercial.
+    """
     diagnosticos = []
 
     total_actual = ventas_filtradas.aggregate(total=Sum('total'))['total'] or Decimal('0')
@@ -170,6 +162,7 @@ def generar_diagnostico_inteligente(ventas_filtradas):
 
     if vendedores_diag:
         promedio_vendedores = sum(v['total'] for v in vendedores_diag) / len(vendedores_diag)
+
         mejor_vendedor_diag = vendedores_diag[0]
         mejor_vendedor_total_fmt = f"{float(mejor_vendedor_diag['total']):,.2f}"
 
@@ -215,6 +208,751 @@ def generar_diagnostico_inteligente(ventas_filtradas):
 
     return diagnosticos
 
+
+def obtener_resumen_para_chat(ventas, detalles):
+    """
+    Construye un diccionario con resultados exactos para que el chatbot
+    responda métricas concretas sin inventar datos.
+    """
+    total_ventas = ventas.aggregate(total=Sum('total'))['total'] or Decimal('0')
+    total_documentos = ventas.count()
+    ticket_promedio = ventas.aggregate(promedio=Avg('total'))['promedio'] or Decimal('0')
+    venta_maxima = ventas.aggregate(maximo=Max('total'))['maximo'] or Decimal('0')
+    total_productos_vendidos = detalles.aggregate(total=Sum('cantidad'))['total'] or 0
+
+    ventas_por_metodo = list(
+        ventas.values('metodo_pago__nombre')
+        .annotate(total=Sum('total'))
+        .order_by('-total')
+    )
+
+    ventas_por_vendedor = list(
+        ventas.values('vendedor__nombre')
+        .annotate(total=Sum('total'))
+        .order_by('-total')
+    )
+
+    ventas_por_categoria = list(
+        detalles.values('producto__categoria__nombre')
+        .annotate(total=Sum('subtotal'))
+        .order_by('-total')
+    )
+
+    productos_mas_vendidos = list(
+        detalles.values('producto__nombre')
+        .annotate(total_cantidad=Sum('cantidad'))
+        .order_by('-total_cantidad')
+    )
+
+    return {
+        'total_ventas': float(total_ventas),
+        'total_documentos': total_documentos,
+        'ticket_promedio': float(ticket_promedio),
+        'venta_maxima': float(venta_maxima),
+        'total_productos_vendidos': int(total_productos_vendidos or 0),
+        'ventas_por_metodo': ventas_por_metodo,
+        'ventas_por_vendedor': ventas_por_vendedor,
+        'ventas_por_categoria': ventas_por_categoria,
+        'productos_mas_vendidos': productos_mas_vendidos,
+    }
+
+def obtener_rango_mes_actual():
+    hoy = date.today()
+    inicio = hoy.replace(day=1)
+    if hoy.month == 12:
+        siguiente = hoy.replace(year=hoy.year + 1, month=1, day=1)
+    else:
+        siguiente = hoy.replace(month=hoy.month + 1, day=1)
+    fin = siguiente - timedelta(days=1)
+    return inicio, fin
+
+
+def obtener_rango_mes_pasado():
+    hoy = date.today()
+    inicio_mes_actual = hoy.replace(day=1)
+    fin_mes_pasado = inicio_mes_actual - timedelta(days=1)
+    inicio_mes_pasado = fin_mes_pasado.replace(day=1)
+    return inicio_mes_pasado, fin_mes_pasado
+
+
+def obtener_rango_anio(anio):
+    inicio = date(anio, 1, 1)
+    fin = date(anio, 12, 31)
+    return inicio, fin
+
+
+def aplicar_filtros_conversacionales(ventas, mensaje):
+    """
+    Permite que el chatbot haga consultas independientes de los filtros visibles
+    del dashboard. Si detecta filtros dentro del mensaje, los aplica sobre una
+    copia del queryset base.
+    """
+    texto = (mensaje or '').lower().strip()
+
+    # ---------------------------------------------------------
+    # FILTROS TEMPORALES
+    # ---------------------------------------------------------
+    if 'este mes' in texto:
+        inicio, fin = obtener_rango_mes_actual()
+        ventas = ventas.filter(fecha__date__gte=inicio, fecha__date__lte=fin)
+
+    elif 'mes pasado' in texto:
+        inicio, fin = obtener_rango_mes_pasado()
+        ventas = ventas.filter(fecha__date__gte=inicio, fecha__date__lte=fin)
+
+    elif 'este año' in texto or 'este anio' in texto:
+        anio_actual = date.today().year
+        inicio, fin = obtener_rango_anio(anio_actual)
+        ventas = ventas.filter(fecha__date__gte=inicio, fecha__date__lte=fin)
+
+    else:
+        # Detectar años como 2023, 2024, etc.
+        anios = re.findall(r'\b(20\d{2})\b', texto)
+        if anios:
+            # Si encuentra uno o más años, toma el primero como filtro simple
+            anio = int(anios[0])
+            inicio, fin = obtener_rango_anio(anio)
+            ventas = ventas.filter(fecha__date__gte=inicio, fecha__date__lte=fin)
+
+    # ---------------------------------------------------------
+    # CLIENTES
+    # ---------------------------------------------------------
+    clientes = Cliente.objects.values('id', 'nombre')
+    clientes_detectados = []
+    for cliente in clientes:
+        nombre = (cliente['nombre'] or '').strip().lower()
+        if nombre and nombre in texto:
+            clientes_detectados.append(cliente['id'])
+
+    if clientes_detectados:
+        ventas = ventas.filter(cliente_id__in=clientes_detectados)
+
+    # ---------------------------------------------------------
+    # VENDEDORES
+    # ---------------------------------------------------------
+    vendedores = Vendedor.objects.values('id', 'nombre')
+    vendedores_detectados = []
+    for vendedor in vendedores:
+        nombre = (vendedor['nombre'] or '').strip().lower()
+        if nombre and nombre in texto:
+            vendedores_detectados.append(vendedor['id'])
+
+    if vendedores_detectados:
+        ventas = ventas.filter(vendedor_id__in=vendedores_detectados)
+
+    # ---------------------------------------------------------
+    # MÉTODOS DE PAGO
+    # ---------------------------------------------------------
+    metodos = MetodoPago.objects.values('id', 'nombre')
+    metodos_detectados = []
+    for metodo in metodos:
+        nombre = (metodo['nombre'] or '').strip().lower()
+        if nombre and nombre in texto:
+            metodos_detectados.append(metodo['id'])
+
+    if metodos_detectados:
+        ventas = ventas.filter(metodo_pago_id__in=metodos_detectados)
+
+    return ventas
+
+
+def enriquecer_resumen_para_chat(resumen, ventas):
+    """
+    Añade algunos datos extra útiles para analítica avanzada.
+    """
+    clientes_top = list(
+        ventas.values('cliente__nombre')
+        .annotate(total=Sum('total'))
+        .order_by('-total')[:10]
+    )
+
+    ventas_por_ciudad = list(
+        ventas.values('sucursal__ciudad')
+        .annotate(total=Sum('total'))
+        .order_by('-total')[:10]
+    )
+
+    resumen['clientes_top'] = clientes_top
+    resumen['ventas_por_ciudad'] = ventas_por_ciudad
+    return resumen
+
+
+def construir_grafica_desde_clave(clave, resumen):
+    """
+    Devuelve una gráfica estructurada a partir de una clave interna.
+    """
+    if clave == 'ventas':
+        return {
+            'chart_type': 'bar',
+            'title': 'Resumen general de ventas',
+            'labels': ['Total ventas', 'Ticket promedio', 'Venta máxima'],
+            'data': [
+                float(resumen['total_ventas']),
+                float(resumen['ticket_promedio']),
+                float(resumen['venta_maxima']),
+            ]
+        }
+
+    if clave == 'vendedores':
+        lista = resumen['ventas_por_vendedor'][:10]
+        if not lista:
+            return None
+        return {
+            'chart_type': 'bar',
+            'title': 'Ventas por vendedor',
+            'labels': [item['vendedor__nombre'] for item in lista],
+            'data': [float(item['total']) for item in lista]
+        }
+
+    if clave == 'categorias':
+        lista = resumen['ventas_por_categoria'][:10]
+        if not lista:
+            return None
+        return {
+            'chart_type': 'pie',
+            'title': 'Ventas por categoría',
+            'labels': [item['producto__categoria__nombre'] for item in lista],
+            'data': [float(item['total']) for item in lista]
+        }
+
+    if clave == 'metodos':
+        lista = resumen['ventas_por_metodo'][:10]
+        if not lista:
+            return None
+        return {
+            'chart_type': 'doughnut',
+            'title': 'Ventas por método de pago',
+            'labels': [item['metodo_pago__nombre'] for item in lista],
+            'data': [float(item['total']) for item in lista]
+        }
+
+    if clave == 'productos':
+        lista = resumen['productos_mas_vendidos'][:10]
+        if not lista:
+            return None
+        return {
+            'chart_type': 'bar',
+            'title': 'Productos más vendidos',
+            'labels': [item['producto__nombre'] for item in lista],
+            'data': [int(item['total_cantidad']) for item in lista]
+        }
+
+    if clave == 'clientes':
+        lista = resumen.get('clientes_top', [])[:10]
+        if not lista:
+            return None
+        return {
+            'chart_type': 'bar',
+            'title': 'Clientes top',
+            'labels': [item['cliente__nombre'] for item in lista],
+            'data': [float(item['total']) for item in lista]
+        }
+
+    if clave == 'ciudades':
+        lista = resumen.get('ventas_por_ciudad', [])[:10]
+        if not lista:
+            return None
+        return {
+            'chart_type': 'bar',
+            'title': 'Ventas por ciudad',
+            'labels': [item['sucursal__ciudad'] or 'Sin ciudad' for item in lista],
+            'data': [float(item['total']) for item in lista]
+        }
+
+    return None
+
+
+def detectar_clave_grafica(texto):
+    """
+    Detecta qué gráfica pide el usuario.
+    """
+    texto = (texto or '').lower().strip()
+
+    if 'vendedor' in texto:
+        return 'vendedores'
+    if 'categor' in texto:
+        return 'categorias'
+    if 'método' in texto or 'metodo' in texto or 'pago' in texto:
+        return 'metodos'
+    if 'producto' in texto:
+        return 'productos'
+    if 'cliente' in texto:
+        return 'clientes'
+    if 'ciudad' in texto or 'sucursal' in texto:
+        return 'ciudades'
+    if 'venta' in texto:
+        return 'ventas'
+
+    return None
+
+
+def detectar_comparativa_graficas(texto):
+    """
+    Detecta peticiones tipo:
+    - compara ventas por vendedor vs categoría
+    - comparativa de métodos y productos
+    """
+    texto = (texto or '').lower().strip()
+
+    activadores = ['compar', ' vs ', 'versus', 'contra']
+    if not any(a in texto for a in activadores):
+        return None
+
+    claves_posibles = {
+        'vendedores': ['vendedor', 'vendedores'],
+        'categorias': ['categoría', 'categoria', 'categorías', 'categorias'],
+        'metodos': ['método', 'metodo', 'métodos', 'metodos', 'pago', 'pagos'],
+        'productos': ['producto', 'productos'],
+        'clientes': ['cliente', 'clientes'],
+        'ciudades': ['ciudad', 'ciudades', 'sucursal', 'sucursales'],
+        'ventas': ['venta', 'ventas'],
+    }
+
+    encontradas = []
+    for clave, aliases in claves_posibles.items():
+        if any(alias in texto for alias in aliases):
+            encontradas.append(clave)
+
+    # Eliminar duplicados sin perder orden
+    unicas = []
+    for item in encontradas:
+        if item not in unicas:
+            unicas.append(item)
+
+    if len(unicas) >= 2:
+        return unicas[:2]
+
+    return None
+
+
+def generar_interpretacion_grafica(grafica):
+    """
+    Devuelve una interpretación breve de una sola gráfica.
+    """
+    if not grafica or not grafica.get('labels') or not grafica.get('data'):
+        return "No hay suficientes datos para interpretar la gráfica."
+
+    labels = grafica['labels']
+    data = grafica['data']
+
+    if not data:
+        return "No hay datos disponibles para interpretar la gráfica."
+
+    max_idx = data.index(max(data))
+    min_idx = data.index(min(data))
+
+    return (
+        f"En '{grafica['title']}', el valor más alto corresponde a '{labels[max_idx]}' "
+        f"con {data[max_idx]:,.2f}, mientras que el valor más bajo corresponde a "
+        f"'{labels[min_idx]}' con {data[min_idx]:,.2f}."
+    )
+
+
+def generar_interpretacion_comparativa(grafica_1, grafica_2):
+    """
+    Interpreta dos gráficas comparadas.
+    """
+    if not grafica_1 or not grafica_2:
+        return "No hay suficiente información para elaborar una comparativa."
+
+    total_1 = sum(grafica_1.get('data', []))
+    total_2 = sum(grafica_2.get('data', []))
+
+    if total_1 > total_2:
+        dominante = grafica_1['title']
+    elif total_2 > total_1:
+        dominante = grafica_2['title']
+    else:
+        dominante = 'ambas tienen el mismo peso agregado'
+
+    return (
+        f"Comparando '{grafica_1['title']}' con '{grafica_2['title']}', "
+        f"la mayor concentración agregada se observa en {dominante}. "
+        f"Además, la primera muestra: {generar_interpretacion_grafica(grafica_1)} "
+        f"La segunda muestra: {generar_interpretacion_grafica(grafica_2)}"
+    )
+
+def construir_grafica_desde_texto(texto, resumen):
+    """
+    Detecta si el usuario pidió una gráfica y devuelve
+    la configuración necesaria para renderizarla en frontend.
+    """
+    texto = (texto or '').lower().strip()
+
+    if (
+        'gráfica de ventas' in texto or
+        'grafica de ventas' in texto or
+        'genera la gráfica de ventas' in texto or
+        'genera la grafica de ventas' in texto or
+        'muéstrame la gráfica de ventas' in texto or
+        'muestrame la grafica de ventas' in texto
+    ):
+        return {
+            'chart_type': 'bar',
+            'title': 'Resumen general de ventas',
+            'labels': ['Total ventas', 'Ticket promedio', 'Venta máxima'],
+            'data': [
+                float(resumen['total_ventas']),
+                float(resumen['ticket_promedio']),
+                float(resumen['venta_maxima']),
+            ]
+        }
+
+    if (
+        'gráfica de vendedores' in texto or
+        'grafica de vendedores' in texto or
+        'ventas por vendedor' in texto or
+        'genera gráfica de vendedores' in texto or
+        'genera grafica de vendedores' in texto
+    ):
+        lista = resumen['ventas_por_vendedor'][:10]
+        if not lista:
+            return None
+
+        return {
+            'chart_type': 'bar',
+            'title': 'Ventas por vendedor',
+            'labels': [item['vendedor__nombre'] for item in lista],
+            'data': [float(item['total']) for item in lista]
+        }
+
+    if (
+        'gráfica de categorías' in texto or
+        'grafica de categorias' in texto or
+        'ventas por categoría' in texto or
+        'ventas por categoria' in texto or
+        'genera gráfica de categorías' in texto or
+        'genera grafica de categorias' in texto
+    ):
+        lista = resumen['ventas_por_categoria'][:10]
+        if not lista:
+            return None
+
+        return {
+            'chart_type': 'pie',
+            'title': 'Ventas por categoría',
+            'labels': [item['producto__categoria__nombre'] for item in lista],
+            'data': [float(item['total']) for item in lista]
+        }
+
+    if (
+        'gráfica de métodos' in texto or
+        'grafica de metodos' in texto or
+        'métodos de pago' in texto or
+        'metodos de pago' in texto or
+        'genera gráfica de métodos de pago' in texto or
+        'genera grafica de metodos de pago' in texto
+    ):
+        lista = resumen['ventas_por_metodo'][:10]
+        if not lista:
+            return None
+
+        return {
+            'chart_type': 'doughnut',
+            'title': 'Ventas por método de pago',
+            'labels': [item['metodo_pago__nombre'] for item in lista],
+            'data': [float(item['total']) for item in lista]
+        }
+
+    if (
+        'gráfica de productos' in texto or
+        'grafica de productos' in texto or
+        'productos más vendidos' in texto or
+        'productos mas vendidos' in texto or
+        'genera gráfica de productos' in texto or
+        'genera grafica de productos' in texto
+    ):
+        lista = resumen['productos_mas_vendidos'][:10]
+        if not lista:
+            return None
+
+        return {
+            'chart_type': 'bar',
+            'title': 'Productos más vendidos',
+            'labels': [item['producto__nombre'] for item in lista],
+            'data': [int(item['total_cantidad']) for item in lista]
+        }
+
+    return None
+
+
+def responder_chat_usuario(mensaje, resumen):
+    """
+    Motor base del chatbot.
+    Puede responder texto, generar una gráfica o devolver comparativa de gráficas.
+    """
+    texto_original = (mensaje or '').strip()
+    texto = texto_original.lower()
+
+    if not texto:
+        return {
+            'tipo': 'texto',
+            'respuesta': (
+                "Escríbeme una pregunta sobre ventas, vendedores, categorías, métodos de pago, "
+                "gráficas, comparativas, importación o exportación de Excel."
+            )
+        }
+
+    # ---------------------------------------------------------
+    # COMPARATIVA DE DOS GRÁFICAS
+    # ---------------------------------------------------------
+    claves_comparativa = detectar_comparativa_graficas(texto)
+    if claves_comparativa:
+        grafica_1 = construir_grafica_desde_clave(claves_comparativa[0], resumen)
+        grafica_2 = construir_grafica_desde_clave(claves_comparativa[1], resumen)
+
+        if grafica_1 and grafica_2:
+            return {
+                'tipo': 'comparativa_graficas',
+                'respuesta': generar_interpretacion_comparativa(grafica_1, grafica_2),
+                'graficas': [grafica_1, grafica_2]
+            }
+
+    # ---------------------------------------------------------
+    # PETICIÓN DE UNA SOLA GRÁFICA
+    # ---------------------------------------------------------
+    if 'gráfica' in texto or 'grafica' in texto or 'genera' in texto or 'muéstrame' in texto or 'muestrame' in texto:
+        clave = detectar_clave_grafica(texto)
+        grafica = construir_grafica_desde_clave(clave, resumen) if clave else None
+
+        if grafica:
+            return {
+                'tipo': 'grafica',
+                'respuesta': (
+                    f"Aquí tienes la gráfica solicitada: {grafica['title']}. "
+                    f"{generar_interpretacion_grafica(grafica)}"
+                ),
+                'grafica': grafica
+            }
+
+    # ---------------------------------------------------------
+    # SALUDOS
+    # ---------------------------------------------------------
+    saludos = ['hola', 'buenas', 'qué tal', 'que tal', 'oye', 'ayuda', 'help']
+    if any(s in texto for s in saludos):
+        return {
+            'tipo': 'texto',
+            'respuesta': (
+                "Hola. Soy tu asistente del dashboard. "
+                "Puedo darte resultados exactos, generar gráficas, hacer comparativas "
+                "y trabajar incluso con consultas independientes a los filtros visibles."
+            )
+        }
+
+    # ---------------------------------------------------------
+    # TOTALES GENERALES
+    # ---------------------------------------------------------
+    if 'total de ventas' in texto or 'ventas totales' in texto or 'cuánto se vendió' in texto or 'cuanto se vendio' in texto:
+        return {
+            'tipo': 'texto',
+            'respuesta': f"El total de ventas del contexto consultado es de ${resumen['total_ventas']:,.2f}."
+        }
+
+    if 'cuántas ventas' in texto or 'cuantas ventas' in texto or 'cuántos documentos' in texto or 'cuantos documentos' in texto:
+        return {
+            'tipo': 'texto',
+            'respuesta': f"En el contexto consultado hay {resumen['total_documentos']:,} ventas registradas."
+        }
+
+    if 'ticket promedio' in texto or 'promedio de venta' in texto or 'venta promedio' in texto:
+        return {
+            'tipo': 'texto',
+            'respuesta': f"El ticket promedio actual es de ${resumen['ticket_promedio']:,.2f}."
+        }
+
+    if 'venta máxima' in texto or 'venta maxima' in texto or 'venta más alta' in texto or 'venta mas alta' in texto:
+        return {
+            'tipo': 'texto',
+            'respuesta': f"La venta más alta del contexto consultado es de ${resumen['venta_maxima']:,.2f}."
+        }
+
+    # ---------------------------------------------------------
+    # CLIENTES
+    # ---------------------------------------------------------
+    if 'cliente top' in texto or 'mejor cliente' in texto or 'cliente que más compró' in texto or 'cliente que mas compro' in texto:
+        lista = resumen.get('clientes_top', [])
+        if not lista:
+            return {'tipo': 'texto', 'respuesta': "No hay datos suficientes para identificar al cliente top."}
+
+        top = lista[0]
+        return {
+            'tipo': 'texto',
+            'respuesta': f"El cliente con mayor compra es {top['cliente__nombre']} con ${float(top['total']):,.2f}."
+        }
+
+    # ---------------------------------------------------------
+    # VENDEDORES
+    # ---------------------------------------------------------
+    if 'mejor vendedor' in texto or 'quién vende más' in texto or 'quien vende mas' in texto or 'vendedor top' in texto:
+        lista = resumen['ventas_por_vendedor']
+        if not lista:
+            return {'tipo': 'texto', 'respuesta': "No hay ventas registradas para identificar al mejor vendedor."}
+
+        top = lista[0]
+        return {
+            'tipo': 'texto',
+            'respuesta': f"El mejor vendedor del contexto consultado es {top['vendedor__nombre']} con ${float(top['total']):,.2f}."
+        }
+
+    # ---------------------------------------------------------
+    # CATEGORÍAS
+    # ---------------------------------------------------------
+    if 'mejor categoría' in texto or 'mejor categoria' in texto or 'categoría líder' in texto or 'categoria lider' in texto:
+        lista = resumen['ventas_por_categoria']
+        if not lista:
+            return {'tipo': 'texto', 'respuesta': "No hay categorías con ventas en el contexto consultado."}
+
+        top = lista[0]
+        return {
+            'tipo': 'texto',
+            'respuesta': f"La categoría líder es {top['producto__categoria__nombre']} con ${float(top['total']):,.2f}."
+        }
+
+    # ---------------------------------------------------------
+    # MÉTODOS DE PAGO
+    # ---------------------------------------------------------
+    if 'resultado de métodos de pago' in texto or 'resultado de metodos de pago' in texto:
+        lista = resumen['ventas_por_metodo'][:10]
+        if not lista:
+            return {'tipo': 'texto', 'respuesta': "No hay datos de métodos de pago para el contexto consultado."}
+
+        respuesta = ["Resultado exacto de métodos de pago:"]
+        for i, item in enumerate(lista, start=1):
+            respuesta.append(f"{i}. {item['metodo_pago__nombre']}: ${float(item['total']):,.2f}")
+        return {'tipo': 'texto', 'respuesta': "\n".join(respuesta)}
+
+    # ---------------------------------------------------------
+    # EXCEL
+    # ---------------------------------------------------------
+    if 'exportar' in texto and 'excel' in texto:
+        return {
+            'tipo': 'texto',
+            'respuesta': "Puedes exportar la información a Excel desde este módulo. Si la consulta fue independiente, la exportación visual sigue respetando los filtros visibles de la pantalla."
+        }
+
+    if 'importar' in texto and 'excel' in texto:
+        return {
+            'tipo': 'texto',
+            'respuesta': (
+                "Puedes importar ventas desde Excel. El formato esperado incluye columnas como: "
+                "folio, fecha, cliente, sucursal, vendedor, metodo_pago, subtotal, impuesto y total."
+            )
+        }
+
+    # ---------------------------------------------------------
+    # ANÁLISIS GENERAL
+    # ---------------------------------------------------------
+    if 'analiza' in texto or 'análisis' in texto or 'analisis' in texto or 'situación' in texto or 'situacion' in texto:
+        total = resumen['total_ventas']
+        docs = resumen['total_documentos']
+        ticket = resumen['ticket_promedio']
+
+        partes = [
+            f"Actualmente el sistema registra ${total:,.2f} en ventas sobre {docs:,} operaciones.",
+            f"El ticket promedio es de ${ticket:,.2f}.",
+        ]
+
+        if resumen['ventas_por_vendedor']:
+            top_vendedor = resumen['ventas_por_vendedor'][0]
+            partes.append(
+                f"El vendedor con mejor desempeño es {top_vendedor['vendedor__nombre']} con ${float(top_vendedor['total']):,.2f}."
+            )
+
+        if resumen['ventas_por_categoria']:
+            top_categoria = resumen['ventas_por_categoria'][0]
+            partes.append(
+                f"La categoría con mejor desempeño es {top_categoria['producto__categoria__nombre']} con ${float(top_categoria['total']):,.2f}."
+            )
+
+        partes.append(
+            "También puedo generar una gráfica o una comparativa si me dices, por ejemplo, "
+            "'compara ventas por vendedor vs categoría en 2024'."
+        )
+        return {'tipo': 'texto', 'respuesta': " ".join(partes)}
+
+    # ---------------------------------------------------------
+    # RESPUESTA DE RESPALDO
+    # ---------------------------------------------------------
+    return {
+        'tipo': 'texto',
+        'respuesta': (
+            "Puedo ayudarte con consultas como: "
+            "'¿Cuál es el total de ventas en 2024?', "
+            "'¿Quién es el mejor vendedor este mes?', "
+            "'Genera la gráfica de categorías para 2023', "
+            "'Compara ventas por vendedor vs categoría', "
+            "'Cliente top en 2025', "
+            "'Ventas por método de pago en mes pasado'."
+        )
+    }
+
+
+# =========================================================
+# CHATBOT DEL DASHBOARD
+# =========================================================
+
+@login_required
+@require_POST
+def chatbot_dashboard(request):
+    """
+    Endpoint AJAX del chatbot.
+    Soporta:
+    - filtros visibles del dashboard
+    - consultas independientes embebidas en el mensaje
+    - generación de una gráfica
+    - comparativa de dos gráficas
+    """
+    try:
+        data = json.loads(request.body)
+    except Exception:
+        return JsonResponse({'ok': False, 'respuesta': 'No pude leer el mensaje enviado.'}, status=400)
+
+    mensaje = data.get('mensaje', '')
+    fecha_inicio = data.get('fecha_inicio', '')
+    fecha_fin = data.get('fecha_fin', '')
+    clientes_ids = data.get('clientes', [])
+    vendedores_ids = data.get('vendedores', [])
+
+    ventas = Venta.objects.select_related(
+        'cliente', 'sucursal', 'vendedor', 'metodo_pago'
+    ).all()
+
+    if fecha_inicio:
+        ventas = ventas.filter(fecha__date__gte=fecha_inicio)
+
+    if fecha_fin:
+        ventas = ventas.filter(fecha__date__lte=fecha_fin)
+
+    if clientes_ids:
+        ventas = ventas.filter(cliente_id__in=clientes_ids)
+
+    if vendedores_ids:
+        ventas = ventas.filter(vendedor_id__in=vendedores_ids)
+
+    ventas = aplicar_filtros_conversacionales(ventas, mensaje)
+
+    detalles = DetalleVenta.objects.select_related(
+        'producto', 'producto__categoria'
+    ).filter(venta__in=ventas)
+
+    resumen = obtener_resumen_para_chat(ventas, detalles)
+    resumen = enriquecer_resumen_para_chat(resumen, ventas)
+
+    resultado = responder_chat_usuario(mensaje, resumen)
+
+    respuesta_json = {
+        'ok': True,
+        'tipo': resultado.get('tipo', 'texto'),
+        'respuesta': resultado.get('respuesta', '')
+    }
+
+    if resultado.get('tipo') == 'grafica':
+        respuesta_json['grafica'] = resultado.get('grafica', {})
+
+    if resultado.get('tipo') == 'comparativa_graficas':
+        respuesta_json['graficas'] = resultado.get('graficas', [])
+
+    return JsonResponse(respuesta_json)
 
 # =========================================================
 # API DE FILTROS DINÁMICOS
@@ -277,7 +1015,7 @@ def opciones_filtros(request):
 
 
 # =========================================================
-# DASHBOARD PRINCIPAL
+# VISTA PRINCIPAL
 # =========================================================
 
 @login_required
@@ -439,7 +1177,13 @@ def inicio(request):
     puntuacion_salud, nivel_salud, color_salud = calcular_salud_comercial(diagnosticos)
 
     clientes = Cliente.objects.all().order_by('nombre')[:3000]
-    vendedores = Vendedor.objects.all().order_by('nombre')
+
+    vendedores = (
+        Vendedor.objects
+        .values('nombre')
+        .annotate(id_unico=Min('id'))
+        .order_by('nombre')
+    )
 
     categorias_labels = [x['producto__categoria__nombre'] for x in ventas_por_categoria]
     categorias_data = [float(x['total']) for x in ventas_por_categoria]
@@ -497,6 +1241,63 @@ def inicio(request):
 
 
 # =========================================================
+# CHATBOT DEL DASHBOARD
+# =========================================================
+
+@login_required
+@require_POST
+def chatbot_dashboard(request):
+    """
+    Endpoint AJAX del chatbot.
+    Ahora puede devolver texto o una gráfica.
+    """
+    try:
+        data = json.loads(request.body)
+    except Exception:
+        return JsonResponse({'ok': False, 'respuesta': 'No pude leer el mensaje enviado.'}, status=400)
+
+    mensaje = data.get('mensaje', '')
+    fecha_inicio = data.get('fecha_inicio', '')
+    fecha_fin = data.get('fecha_fin', '')
+    clientes_ids = data.get('clientes', [])
+    vendedores_ids = data.get('vendedores', [])
+
+    ventas = Venta.objects.select_related(
+        'cliente', 'sucursal', 'vendedor', 'metodo_pago'
+    ).all()
+
+    if fecha_inicio:
+        ventas = ventas.filter(fecha__date__gte=fecha_inicio)
+
+    if fecha_fin:
+        ventas = ventas.filter(fecha__date__lte=fecha_fin)
+
+    if clientes_ids:
+        ventas = ventas.filter(cliente_id__in=clientes_ids)
+
+    if vendedores_ids:
+        ventas = ventas.filter(vendedor_id__in=vendedores_ids)
+
+    detalles = DetalleVenta.objects.select_related(
+        'producto', 'producto__categoria'
+    ).filter(venta__in=ventas)
+
+    resumen = obtener_resumen_para_chat(ventas, detalles)
+    resultado = responder_chat_usuario(mensaje, resumen)
+
+    respuesta_json = {
+        'ok': True,
+        'tipo': resultado.get('tipo', 'texto'),
+        'respuesta': resultado.get('respuesta', '')
+    }
+
+    if resultado.get('tipo') == 'grafica':
+        respuesta_json['grafica'] = resultado.get('grafica', {})
+
+    return JsonResponse(respuesta_json)
+
+
+# =========================================================
 # REPORTE MENSUAL
 # =========================================================
 
@@ -524,10 +1325,16 @@ def reporte_mensual(request):
 
 @login_required
 def exportar_ventas_excel(request):
+    """
+    Exporta ventas en Excel respetando filtros.
+    Acepta tanto filtros simples como múltiples.
+    """
     fecha_inicio = request.GET.get('fecha_inicio', '')
     fecha_fin = request.GET.get('fecha_fin', '')
     cliente_id = request.GET.get('cliente', '')
     vendedor_id = request.GET.get('vendedor', '')
+    clientes_ids = request.GET.getlist('clientes')
+    vendedores_ids = request.GET.getlist('vendedores')
 
     ventas = Venta.objects.select_related(
         'cliente',
@@ -543,6 +1350,12 @@ def exportar_ventas_excel(request):
         cliente_id=cliente_id,
         vendedor_id=vendedor_id
     )
+
+    if clientes_ids:
+        ventas = ventas.filter(cliente_id__in=clientes_ids)
+
+    if vendedores_ids:
+        ventas = ventas.filter(vendedor_id__in=vendedores_ids)
 
     wb = Workbook()
     ws = wb.active
@@ -578,6 +1391,93 @@ def exportar_ventas_excel(request):
 
 
 # =========================================================
+# IMPORTACIÓN DE VENTAS DESDE EXCEL
+# =========================================================
+
+@login_required
+@require_POST
+def importar_ventas_excel(request):
+    """
+    Importa ventas desde un archivo Excel.
+    Espera columnas:
+    folio | fecha | cliente | sucursal | vendedor | metodo_pago | subtotal | impuesto | total
+    """
+    archivo = request.FILES.get('archivo_excel')
+
+    if not archivo:
+        return JsonResponse({
+            'ok': False,
+            'mensaje': 'No se recibió ningún archivo Excel.'
+        }, status=400)
+
+    try:
+        wb = load_workbook(filename=BytesIO(archivo.read()), data_only=True)
+        ws = wb.active
+
+        filas_importadas = 0
+        filas_omitidas = 0
+        errores = []
+
+        # Se asume fila 1 = encabezados
+        for idx, fila in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
+            try:
+                folio, fecha, cliente_nombre, sucursal_nombre, vendedor_nombre, metodo_nombre, subtotal, impuesto, total = fila[:9]
+
+                if not folio:
+                    filas_omitidas += 1
+                    continue
+
+                if Venta.objects.filter(folio=str(folio).strip()).exists():
+                    filas_omitidas += 1
+                    continue
+
+                cliente = Cliente.objects.filter(nombre=str(cliente_nombre).strip()).first()
+                sucursal = Sucursal.objects.filter(nombre=str(sucursal_nombre).strip()).first()
+                vendedor = Vendedor.objects.filter(nombre=str(vendedor_nombre).strip()).first()
+                metodo_pago = MetodoPago.objects.filter(nombre=str(metodo_nombre).strip()).first()
+
+                if not cliente or not sucursal or not vendedor or not metodo_pago:
+                    errores.append(f"Fila {idx}: cliente, sucursal, vendedor o método de pago no encontrado.")
+                    continue
+
+                if isinstance(fecha, datetime):
+                    fecha_final = fecha
+                else:
+                    fecha_final = datetime.strptime(str(fecha).strip(), '%Y-%m-%d %H:%M:%S')
+
+                Venta.objects.create(
+                    folio=str(folio).strip(),
+                    fecha=fecha_final,
+                    cliente=cliente,
+                    sucursal=sucursal,
+                    vendedor=vendedor,
+                    metodo_pago=metodo_pago,
+                    subtotal=Decimal(str(subtotal or 0)),
+                    impuesto=Decimal(str(impuesto or 0)),
+                    total=Decimal(str(total or 0)),
+                )
+
+                filas_importadas += 1
+
+            except Exception as e:
+                errores.append(f"Fila {idx}: {str(e)}")
+
+        return JsonResponse({
+            'ok': True,
+            'mensaje': 'Importación finalizada.',
+            'filas_importadas': filas_importadas,
+            'filas_omitidas': filas_omitidas,
+            'errores': errores[:20]
+        })
+
+    except Exception as e:
+        return JsonResponse({
+            'ok': False,
+            'mensaje': f'Error al procesar el archivo: {str(e)}'
+        }, status=500)
+
+
+# =========================================================
 # DASHBOARD COMPARATIVO
 # =========================================================
 
@@ -585,50 +1485,26 @@ def exportar_ventas_excel(request):
 def dashboard_comparativo(request):
     moneda = request.GET.get('moneda', 'MXN').strip()
 
-    comparativo_categorias_raw = (
+    comparativo_categorias = (
         DetalleVenta.objects
         .values('producto__categoria__nombre')
         .annotate(total=Sum('subtotal'))
         .order_by('-total')
     )
 
-    comparativo_ciudades_raw = (
+    comparativo_ciudades = (
         Venta.objects
         .values('sucursal__ciudad')
         .annotate(total=Sum('total'))
         .order_by('-total')
     )
 
-    comparativo_metodos_raw = (
+    comparativo_metodos = (
         Venta.objects
         .values('metodo_pago__nombre')
         .annotate(total=Sum('total'))
         .order_by('-total')
     )
-
-    comparativo_categorias = [
-        {
-            'producto__categoria__nombre': row['producto__categoria__nombre'],
-            'total': convertir_monto(row['total'] or 0, 'MXN', moneda)
-        }
-        for row in comparativo_categorias_raw
-    ]
-
-    comparativo_ciudades = [
-        {
-            'sucursal__ciudad': row['sucursal__ciudad'],
-            'total': convertir_monto(row['total'] or 0, 'MXN', moneda)
-        }
-        for row in comparativo_ciudades_raw
-    ]
-
-    comparativo_metodos = [
-        {
-            'metodo_pago__nombre': row['metodo_pago__nombre'],
-            'total': convertir_monto(row['total'] or 0, 'MXN', moneda)
-        }
-        for row in comparativo_metodos_raw
-    ]
 
     return render(request, 'dashboard/comparativo.html', {
         'comparativo_categorias': comparativo_categorias,
@@ -639,702 +1515,261 @@ def dashboard_comparativo(request):
 
 
 # =========================================================
-# MERCADO EN TIEMPO REAL
+# CAMBIO DE MONEDA SIMULADO
+# =========================================================
+
+def convertir_monto(monto, moneda_origen, moneda_destino):
+    """
+    Conversión simple simulada entre monedas.
+    """
+    tasas_base_mxn = {
+        'MXN': Decimal('1.0'),
+        'USD': Decimal('20.00'),
+        'EUR': Decimal('22.22'),
+    }
+
+    monto = Decimal(str(monto))
+
+    if moneda_origen not in tasas_base_mxn:
+        raise ValueError(f"Moneda origen no soportada: {moneda_origen}")
+
+    if moneda_destino not in tasas_base_mxn:
+        raise ValueError(f"Moneda destino no soportada: {moneda_destino}")
+
+    if moneda_origen == moneda_destino:
+        return monto.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+
+    monto_en_mxn = monto * tasas_base_mxn[moneda_origen] if moneda_origen != 'MXN' else monto
+    monto_convertido = monto_en_mxn / tasas_base_mxn[moneda_destino] if moneda_destino != 'MXN' else monto_en_mxn
+
+    return monto_convertido.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+
+# =========================================================
+#indicadores de mercado postgresql
+# =========================================================
+
+def guardar_indicador_mercado_si_no_existe(usd_mxn, inflacion, demanda, costo_insumos):
+    """
+    Guarda una captura diaria del mercado.
+    Si ya existe una fila para hoy, no duplica.
+    """
+    hoy = date.today()
+
+    existe = IndicadorMercado.objects.filter(fecha=hoy).exists()
+    if not existe:
+        IndicadorMercado.objects.create(
+            usd_mxn=Decimal(str(usd_mxn)),
+            inflacion=Decimal(str(inflacion)),
+            demanda=int(demanda),
+            costo_insumos=Decimal(str(costo_insumos)),
+        )
+
+
+
+# =========================================================
+# MERCADO EN TIEMPO REAL (SIMULADO + IA LOCAL)
 # =========================================================
 
 @login_required
 def mercado_tiempo_real(request):
-    hoy = timezone.now()
-    hace_30 = hoy - timedelta(days=30)
-    hace_60 = hoy - timedelta(days=60)
+    """
+    Módulo de mercado con histórico en PostgreSQL + IA local.
+    """
 
-    ventas_30 = Venta.objects.filter(fecha__gte=hace_30)
-    ventas_previas = Venta.objects.filter(fecha__gte=hace_60, fecha__lt=hace_30)
+    # ---------------------------------------------------------
+    # DATOS BASE DEL DÍA
+    # Aquí luego podrás sustituir estos valores por APIs reales
+    # ---------------------------------------------------------
+    usd_mxn = Decimal('20.15')
+    inflacion = Decimal('4.2')
+    demanda = 85
+    costo_insumos = Decimal('500')
 
-    total_actual = ventas_30.aggregate(total=Sum('total'))['total'] or Decimal('0')
-    cantidad_actual = ventas_30.aggregate(cantidad=Count('id'))['cantidad'] or 0
-    ticket_promedio = ventas_30.aggregate(promedio=Avg('total'))['promedio'] or Decimal('0')
-    total_previo = ventas_previas.aggregate(total=Sum('total'))['total'] or Decimal('0')
-
-    variacion = Decimal('0')
-    if total_previo > 0:
-        variacion = ((total_actual - total_previo) / total_previo) * Decimal('100')
-
-    top_categorias = (
-        DetalleVenta.objects
-        .filter(venta__fecha__gte=hace_30)
-        .values('producto__categoria__nombre')
-        .annotate(total_vendido=Sum('subtotal'), unidades=Sum('cantidad'))
-        .order_by('-total_vendido')[:5]
+    # ---------------------------------------------------------
+    # GUARDAR HISTÓRICO DIARIO
+    # ---------------------------------------------------------
+    guardar_indicador_mercado_si_no_existe(
+        usd_mxn=usd_mxn,
+        inflacion=inflacion,
+        demanda=demanda,
+        costo_insumos=costo_insumos
     )
 
-    top_sucursales = (
-        Venta.objects
-        .filter(fecha__gte=hace_30)
-        .values('sucursal__nombre', 'sucursal__ciudad')
-        .annotate(total_vendido=Sum('total'), operaciones=Count('id'))
-        .order_by('-total_vendido')[:5]
+    # ---------------------------------------------------------
+    # CONSULTAR HISTÓRICO
+    # ---------------------------------------------------------
+    historico = IndicadorMercado.objects.order_by('fecha')
+
+    tendencia_labels = [item.fecha.strftime('%d/%m') for item in historico]
+    tendencia_valores = [float(item.demanda) for item in historico]
+
+    # ---------------------------------------------------------
+    # KPI ACTUALES
+    # ---------------------------------------------------------
+    indicadores = [
+        {
+            'titulo': 'USD/MXN',
+            'valor': f'{usd_mxn}',
+            'variacion': '+0.5%',
+            'tipo': 'sube',
+            'descripcion': 'Ligera presión cambiaria.'
+        },
+        {
+            'titulo': 'Inflación anual',
+            'valor': f'{inflacion}%',
+            'variacion': '-0.1%',
+            'tipo': 'baja',
+            'descripcion': 'Señal de estabilización moderada.'
+        },
+        {
+            'titulo': 'Índice de demanda',
+            'valor': f'{demanda}',
+            'variacion': '+2%',
+            'tipo': 'sube',
+            'descripcion': 'La demanda del sector muestra crecimiento.'
+        },
+        {
+            'titulo': 'Costo de insumos',
+            'valor': f'${costo_insumos}',
+            'variacion': '+3%',
+            'tipo': 'sube',
+            'descripcion': 'Incremento en costos operativos externos.'
+        },
+    ]
+
+    señales_mercado = [
+        {
+            'factor': 'Demanda',
+            'estado': 'Alta',
+            'impacto': 'Alto',
+            'detalle': 'Crecimiento sostenido'
+        },
+        {
+            'factor': 'Tipo de cambio',
+            'estado': 'Volátil',
+            'impacto': 'Medio',
+            'detalle': 'Riesgo en importaciones'
+        },
+        {
+            'factor': 'Costos',
+            'estado': 'En alza',
+            'impacto': 'Medio',
+            'detalle': 'Presión en márgenes'
+        },
+        {
+            'factor': 'Competencia',
+            'estado': 'Intensa',
+            'impacto': 'Alto',
+            'detalle': 'Guerra de precios'
+        },
+        {
+            'factor': 'Regulación',
+            'estado': 'Incierta',
+            'impacto': 'Medio',
+            'detalle': 'Posibles cambios fiscales'
+        },
+        {
+            'factor': 'Tendencias de consumo',
+            'estado': 'Cambiante',
+            'impacto': 'Alto',
+            'detalle': 'Preferencias volátiles'
+        },
+    ]
+
+    contexto_competitivo = [
+        "Mercado en expansión moderada.",
+        "Competencia activa en promociones.",
+        "Aumento en costos operativos.",
+    ]
+
+    observaciones_estrategicas = [
+        "Momento favorable para crecimiento.",
+        "Riesgo en margen por insumos.",
+        "Conviene optimizar costos.",
+    ]
+
+    resumen_ejecutivo = (
+        "El entorno externo presenta una demanda en crecimiento, acompañada de presión moderada "
+        "en costos y volatilidad cambiaria. La lectura estratégica sugiere aprovechar el impulso "
+        "comercial del mercado, manteniendo control sobre márgenes, abastecimiento y respuesta competitiva."
     )
 
-    top_vendedores = (
-        Venta.objects
-        .filter(fecha__gte=hace_30)
-        .values('vendedor__nombre')
-        .annotate(total_vendido=Sum('total'), operaciones=Count('id'))
-        .order_by('-total_vendido')[:5]
-    )
+    # ---------------------------------------------------------
+    # IA LOCAL
+    # ---------------------------------------------------------
+    indicadores_ia = {
+        "usd_mxn": str(usd_mxn),
+        "inflacion": f"{inflacion}%",
+        "demanda": str(demanda),
+        "costos": f"${costo_insumos}",
+        "senales": [
+            "Demanda en crecimiento",
+            "Presión en costos",
+            "Competencia activa",
+            "Tipo de cambio volátil"
+        ]
+    }
 
-    metodos_pago = (
-        Venta.objects
-        .filter(fecha__gte=hace_30)
-        .values('metodo_pago__nombre')
-        .annotate(total_vendido=Sum('total'), operaciones=Count('id'))
-        .order_by('-total_vendido')[:5]
-    )
-
-    observaciones = []
-
-    if cantidad_actual == 0:
-        observaciones.append("No hay ventas recientes en los últimos 30 días.")
-    else:
-        if variacion > 10:
-            observaciones.append(f"Las ventas muestran un crecimiento de {variacion:.2f}% frente al periodo anterior.")
-        elif variacion < -10:
-            observaciones.append(f"Se detecta una caída de {abs(variacion):.2f}% frente al periodo anterior.")
-        else:
-            observaciones.append(f"El comportamiento comercial es estable con una variación de {variacion:.2f}%.")
-
-        if top_categorias:
-            observaciones.append(f"La categoría líder es {top_categorias[0]['producto__categoria__nombre']}.")
-        if top_sucursales:
-            observaciones.append(f"La sucursal con mayor resultado es {top_sucursales[0]['sucursal__nombre']}.")
-        if metodos_pago:
-            observaciones.append(f"El método de pago dominante es {metodos_pago[0]['metodo_pago__nombre']}.")
+    resumen_ia = generar_lectura_mercado_local(indicadores_ia)
 
     context = {
-        'total_actual': total_actual,
-        'cantidad_actual': cantidad_actual,
-        'ticket_promedio': ticket_promedio,
-        'variacion': variacion,
-        'top_categorias': top_categorias,
-        'top_sucursales': top_sucursales,
-        'top_vendedores': top_vendedores,
-        'metodos_pago': metodos_pago,
-        'observaciones': observaciones,
+        'indicadores': indicadores,
+        'resumen_ia': resumen_ia,
+        'resumen_ejecutivo': resumen_ejecutivo,
+        'tendencia_labels_json': json.dumps(tendencia_labels, ensure_ascii=False),
+        'tendencia_valores_json': json.dumps(tendencia_valores, ensure_ascii=False),
+        'señales_mercado': señales_mercado,
+        'contexto_competitivo': contexto_competitivo,
+        'observaciones_estrategicas': observaciones_estrategicas,
+        'historico': historico,
     }
 
     return render(request, 'dashboard/mercado.html', context)
 
-
 # =========================================================
-# ANALÍTICA PROFESIONAL
+#Ollama
 # =========================================================
+def generar_lectura_mercado_local(resumen_datos):
+    """
+    Usa Ollama local para generar una interpretación ejecutiva del mercado.
+    """
 
-@login_required
-def analitica(request):
-    fecha_inicio = request.GET.get('fecha_inicio', '')
-    fecha_fin = request.GET.get('fecha_fin', '')
-    clientes_ids = request.GET.getlist('clientes')
-    vendedores_ids = request.GET.getlist('vendedores')
-    moneda = request.GET.get('moneda', 'MXN').strip()
+    prompt = f"""
+    Actúa como un analista senior de negocios.
 
-    ventas = Venta.objects.select_related(
-        'cliente',
-        'sucursal',
-        'vendedor',
-        'metodo_pago'
-    ).all()
+    Analiza el siguiente contexto de mercado:
 
-    ventas = aplicar_filtros_ventas(
-        ventas,
-        fecha_inicio=fecha_inicio,
-        fecha_fin=fecha_fin,
-        cliente_id='',
-        vendedor_id=''
-    )
+    Tipo de cambio USD/MXN: {resumen_datos['usd_mxn']}
+    Inflación: {resumen_datos['inflacion']}
+    Índice de demanda: {resumen_datos['demanda']}
+    Costo de insumos: {resumen_datos['costos']}
 
-    if clientes_ids:
-        ventas = ventas.filter(cliente_id__in=clientes_ids)
+    Señales detectadas:
+    {", ".join(resumen_datos['senales'])}
 
-    if vendedores_ids:
-        ventas = ventas.filter(vendedor_id__in=vendedores_ids)
+    Genera:
 
-    detalles = DetalleVenta.objects.select_related(
-        'producto',
-        'producto__categoria'
-    ).filter(venta__in=ventas)
+    1. Resumen ejecutivo (máximo 4 líneas)
+    2. 2 riesgos
+    3. 2 oportunidades
+    4. 1 recomendación estratégica clara
 
-    clientes = Cliente.objects.all().order_by('nombre')[:3000]
-    vendedores = Vendedor.objects.all().order_by('nombre')
-
-    total_ventas_mxn = ventas.aggregate(total=Sum('total'))['total'] or Decimal('0')
-    total_operaciones = ventas.count()
-    ticket_promedio_mxn = ventas.aggregate(promedio=Avg('total'))['promedio'] or Decimal('0')
-    venta_maxima_mxn = ventas.aggregate(maximo=Max('total'))['maximo'] or Decimal('0')
-    total_productos = detalles.aggregate(total=Sum('cantidad'))['total'] or 0
-
-    total_ventas = convertir_monto(total_ventas_mxn, 'MXN', moneda)
-    ticket_promedio = convertir_monto(ticket_promedio_mxn, 'MXN', moneda)
-    venta_maxima = convertir_monto(venta_maxima_mxn, 'MXN', moneda)
-
-    ventas_por_mes_raw = list(
-        ventas.annotate(anio=ExtractYear('fecha'), mes=ExtractMonth('fecha'))
-        .values('anio', 'mes')
-        .annotate(total=Sum('total'), operaciones=Count('id'))
-        .order_by('anio', 'mes')
-    )
-
-    ventas_por_mes = []
-    labels_mes = []
-    data_mes = []
-
-    for item in ventas_por_mes_raw:
-        total_convertido = convertir_monto(item['total'] or 0, 'MXN', moneda)
-        ventas_por_mes.append({
-            'anio': item['anio'],
-            'mes': item['mes'],
-            'total': total_convertido,
-            'operaciones': item['operaciones'],
-        })
-        labels_mes.append(f"{item['mes']:02d}/{item['anio']}")
-        data_mes.append(float(total_convertido))
-
-    categorias_raw = list(
-        detalles.values('producto__categoria__nombre')
-        .annotate(total=Sum('subtotal'), unidades=Sum('cantidad'))
-        .order_by('-total')[:8]
-    )
-
-    categorias = []
-    for row in categorias_raw:
-        categorias.append({
-            'producto__categoria__nombre': row['producto__categoria__nombre'],
-            'total': convertir_monto(row['total'] or 0, 'MXN', moneda),
-            'unidades': row['unidades'] or 0,
-        })
-
-    ranking_vendedores_raw = list(
-        ventas.values('vendedor__nombre')
-        .annotate(total=Sum('total'), operaciones=Count('id'))
-        .order_by('-total')[:8]
-    )
-
-    ranking_vendedores = []
-    for row in ranking_vendedores_raw:
-        ranking_vendedores.append({
-            'vendedor__nombre': row['vendedor__nombre'],
-            'total': convertir_monto(row['total'] or 0, 'MXN', moneda),
-            'operaciones': row['operaciones'] or 0,
-        })
-
-    sucursales_raw = list(
-        ventas.values('sucursal__nombre', 'sucursal__ciudad')
-        .annotate(total=Sum('total'), operaciones=Count('id'))
-        .order_by('-total')[:8]
-    )
-
-    sucursales = []
-    for row in sucursales_raw:
-        sucursales.append({
-            'sucursal__nombre': row['sucursal__nombre'],
-            'sucursal__ciudad': row['sucursal__ciudad'],
-            'total': convertir_monto(row['total'] or 0, 'MXN', moneda),
-            'operaciones': row['operaciones'] or 0,
-        })
-
-    metodos_raw = list(
-        ventas.values('metodo_pago__nombre')
-        .annotate(total=Sum('total'), operaciones=Count('id'))
-        .order_by('-total')
-    )
-
-    metodos = []
-    for row in metodos_raw:
-        metodos.append({
-            'metodo_pago__nombre': row['metodo_pago__nombre'],
-            'total': convertir_monto(row['total'] or 0, 'MXN', moneda),
-            'operaciones': row['operaciones'] or 0,
-        })
-
-    categoria_lider = categorias[0]['producto__categoria__nombre'] if categorias else 'Sin datos'
-    vendedor_lider = ranking_vendedores[0]['vendedor__nombre'] if ranking_vendedores else 'Sin datos'
-    sucursal_lider = sucursales[0]['sucursal__nombre'] if sucursales else 'Sin datos'
-    metodo_lider = metodos[0]['metodo_pago__nombre'] if metodos else 'Sin datos'
-
-    insights = []
-    recomendaciones = []
-
-    if total_operaciones == 0:
-        insights.append("No existen ventas en el rango seleccionado, por lo que no se puede construir analítica significativa.")
-        recomendaciones.append("Amplía el rango de fechas o revisa si los filtros seleccionados dejan sin datos al sistema.")
-    else:
-        insights.append(
-            f"Se registran ventas por {moneda} {total_ventas:,.2f} con {total_operaciones:,} operaciones y ticket promedio de {moneda} {ticket_promedio:,.2f}."
-        )
-        insights.append(
-            f"La categoría líder es {categoria_lider}, el vendedor con mejor desempeño es {vendedor_lider} y la sucursal más fuerte es {sucursal_lider}."
-        )
-        insights.append(
-            f"El método de pago dominante es {metodo_lider}, útil para interpretar comportamiento de cobro y preferencia del cliente."
-        )
-
-        if len(ventas_por_mes) >= 2:
-            primer_total = Decimal(str(ventas_por_mes[0]['total']))
-            ultimo_total = Decimal(str(ventas_por_mes[-1]['total']))
-            if primer_total > 0:
-                variacion = ((ultimo_total - primer_total) / primer_total) * Decimal('100')
-                if variacion > 10:
-                    insights.append(f"La tendencia temporal muestra crecimiento de {variacion:.2f}% entre el primer y el último periodo visible.")
-                elif variacion < -10:
-                    insights.append(f"La tendencia temporal muestra una caída de {abs(variacion):.2f}% entre el primer y el último periodo visible.")
-                else:
-                    insights.append(f"La tendencia temporal se mantiene estable con una variación de {variacion:.2f}%.")
-
-        recomendaciones.append("Fortalecer la categoría líder con campañas específicas, bundles o mayor visibilidad.")
-        recomendaciones.append("Replicar prácticas del vendedor líder en el resto del equipo comercial.")
-        recomendaciones.append("Analizar sucursales rezagadas para detectar brechas operativas y comerciales.")
-        recomendaciones.append("Usar el comportamiento mensual para anticipar estacionalidad y ajustar metas.")
-
-    context = {
-        'fecha_inicio': fecha_inicio,
-        'fecha_fin': fecha_fin,
-        'filtro_clientes': clientes_ids,
-        'filtro_vendedores': vendedores_ids,
-        'clientes': clientes,
-        'vendedores': vendedores,
-        'moneda': moneda,
-
-        'total_ventas': total_ventas,
-        'total_operaciones': total_operaciones,
-        'ticket_promedio': ticket_promedio,
-        'venta_maxima': venta_maxima,
-        'total_productos': total_productos,
-
-        'ventas_por_mes': ventas_por_mes,
-        'categorias': categorias,
-        'ranking_vendedores': ranking_vendedores,
-        'sucursales': sucursales,
-        'metodos': metodos,
-        'insights': insights,
-        'recomendaciones': recomendaciones,
-
-        'labels_mes': json.dumps(labels_mes),
-        'data_mes': json.dumps(data_mes),
-    }
-
-    return render(request, 'dashboard/analitica.html', context)
-
-
-# =========================================================
-# ASISTENTE EJECUTIVO LOCAL
-# =========================================================
-
-def _texto_normalizado(texto):
-    texto = (texto or '').strip().lower()
-    reemplazos = {
-        'á': 'a', 'é': 'e', 'í': 'i', 'ó': 'o', 'ú': 'u',
-        'ñ': 'n'
-    }
-    for a, b in reemplazos.items():
-        texto = texto.replace(a, b)
-    return texto
-
-
-def _ventas_base_periodo(periodo='30d'):
-    hoy = timezone.now()
-    if periodo == '90d':
-        inicio = hoy - timedelta(days=90)
-    elif periodo == '365d':
-        inicio = hoy - timedelta(days=365)
-    else:
-        inicio = hoy - timedelta(days=30)
-    return Venta.objects.filter(fecha__gte=inicio)
-
-
-def _diagnostico_empresa(periodo='30d'):
-    ventas = _ventas_base_periodo(periodo).select_related(
-        'cliente', 'sucursal', 'vendedor', 'metodo_pago'
-    )
-    detalles = DetalleVenta.objects.filter(venta__in=ventas).select_related(
-        'producto', 'producto__categoria'
-    )
-
-    total = ventas.aggregate(total=Sum('total'))['total'] or Decimal('0')
-    operaciones = ventas.count()
-    ticket = ventas.aggregate(prom=Avg('total'))['prom'] or Decimal('0')
-
-    mejor_vendedor = (
-        ventas.values('vendedor__nombre')
-        .annotate(total=Sum('total'))
-        .order_by('-total')
-        .first()
-    )
-
-    mejor_categoria = (
-        detalles.values('producto__categoria__nombre')
-        .annotate(total=Sum('subtotal'))
-        .order_by('-total')
-        .first()
-    )
-
-    mejor_sucursal = (
-        ventas.values('sucursal__nombre')
-        .annotate(total=Sum('total'))
-        .order_by('-total')
-        .first()
-    )
-
-    metodo = (
-        ventas.values('metodo_pago__nombre')
-        .annotate(total=Sum('total'))
-        .order_by('-total')
-        .first()
-    )
-
-    if operaciones == 0:
-        return {
-            'titulo': 'Situación general de la empresa',
-            'respuesta': (
-                "No se detectan ventas en el periodo analizado. "
-                "La prioridad inmediata es validar carga de datos, operación comercial y consistencia del registro."
-            ),
-            'recomendaciones': [
-                "Verificar si existen ventas registradas en el rango consultado.",
-                "Revisar si los filtros o fechas están dejando fuera la operación real.",
-                "Asegurar que las capturas e importaciones estén funcionando correctamente."
-            ]
-        }
-
-    vendedor_txt = mejor_vendedor['vendedor__nombre'] if mejor_vendedor else 'Sin datos'
-    categoria_txt = mejor_categoria['producto__categoria__nombre'] if mejor_categoria else 'Sin datos'
-    sucursal_txt = mejor_sucursal['sucursal__nombre'] if mejor_sucursal else 'Sin datos'
-    metodo_txt = metodo['metodo_pago__nombre'] if metodo else 'Sin datos'
-
-    respuesta = (
-        f"En el periodo analizado, la empresa registra ${total:,.2f} en ventas, "
-        f"{operaciones:,} operaciones y un ticket promedio de ${ticket:,.2f}. "
-        f"El mejor vendedor es {vendedor_txt}, la categoría líder es {categoria_txt}, "
-        f"la sucursal con mayor desempeño es {sucursal_txt} y el método de pago dominante es {metodo_txt}."
-    )
-
-    recomendaciones = [
-        f"Fortalecer la categoría líder ({categoria_txt}) con campañas, promoción o mayor disponibilidad.",
-        f"Replicar prácticas comerciales del vendedor destacado ({vendedor_txt}) en el resto del equipo.",
-        f"Revisar desempeño de sucursales no líderes frente a {sucursal_txt} para detectar brechas operativas.",
-        f"Usar el método de pago dominante ({metodo_txt}) para optimizar cobranza y experiencia del cliente."
-    ]
-
-    return {
-        'titulo': 'Situación general de la empresa',
-        'respuesta': respuesta,
-        'recomendaciones': recomendaciones
-    }
-
-
-def _analisis_ejecutivo_empresa(periodo='30d'):
-    actual = _ventas_base_periodo(periodo)
-    hoy = timezone.now()
-
-    if periodo == '90d':
-        delta = 90
-    elif periodo == '365d':
-        delta = 365
-    else:
-        delta = 30
-
-    anterior_inicio = hoy - timedelta(days=delta * 2)
-    anterior_fin = hoy - timedelta(days=delta)
-    anterior = Venta.objects.filter(fecha__gte=anterior_inicio, fecha__lt=anterior_fin)
-
-    total_actual = actual.aggregate(total=Sum('total'))['total'] or Decimal('0')
-    total_anterior = anterior.aggregate(total=Sum('total'))['total'] or Decimal('0')
-
-    variacion = Decimal('0')
-    if total_anterior > 0:
-        variacion = ((total_actual - total_anterior) / total_anterior) * Decimal('100')
-
-    base = _diagnostico_empresa(periodo)
-    recomendaciones = list(base['recomendaciones'])
-
-    if total_anterior > 0:
-        if variacion > 10:
-            resumen = f"{base['respuesta']} Frente al periodo anterior, la empresa muestra crecimiento de {variacion:.2f}%."
-            recomendaciones.insert(0, "Consolidar el crecimiento actual antes de escalar gasto operativo o promocional.")
-        elif variacion < -10:
-            resumen = f"{base['respuesta']} Frente al periodo anterior, la empresa presenta una caída de {abs(variacion):.2f}%."
-            recomendaciones.insert(0, "Atender de inmediato la caída mediante revisión de categorías, vendedores y sucursales rezagadas.")
-        else:
-            resumen = f"{base['respuesta']} Frente al periodo anterior, el comportamiento se mantiene estable con una variación de {variacion:.2f}%."
-            recomendaciones.insert(0, "Aprovechar la estabilidad para optimizar eficiencia, ticket promedio y conversión comercial.")
-    else:
-        resumen = f"{base['respuesta']} No existe un periodo anterior comparable con ventas registradas."
-        recomendaciones.insert(0, "Construir una línea base histórica mínima para comparar evolución y desempeño.")
-
-    return {
-        'titulo': 'Análisis ejecutivo y recomendaciones',
-        'respuesta': resumen,
-        'recomendaciones': recomendaciones
-    }
-
-
-def _mejor_vendedor_local():
-    dato = (
-        Venta.objects.values('vendedor__nombre')
-        .annotate(total=Sum('total'), operaciones=Count('id'))
-        .order_by('-total')
-        .first()
-    )
-    if not dato:
-        return "No hay ventas registradas para identificar al mejor vendedor."
-    return (
-        f"El mejor vendedor es {dato['vendedor__nombre']}, con ${dato['total']:,.2f} "
-        f"en {dato['operaciones']} operaciones."
-    )
-
-
-def _resumen_general_local():
-    ventas = Venta.objects.all()
-    total = ventas.aggregate(total=Sum('total'))['total'] or Decimal('0')
-    operaciones = ventas.count()
-    ticket = ventas.aggregate(prom=Avg('total'))['prom'] or Decimal('0')
-    return (
-        f"Resumen general: ${total:,.2f} en ventas acumuladas, {operaciones:,} operaciones "
-        f"y ticket promedio de ${ticket:,.2f}."
-    )
-
-
-def _buscar_cliente_unico(nombre):
-    if not nombre:
-        return None, "No indicaste el nombre del cliente."
-
-    clientes = Cliente.objects.filter(nombre__icontains=nombre).order_by('nombre')
-    if not clientes.exists():
-        return None, f"No encontré clientes que coincidan con '{nombre}'."
-    if clientes.count() > 1:
-        sugerencias = ", ".join(clientes.values_list('nombre', flat=True)[:5])
-        return None, f"Encontré varias coincidencias: {sugerencias}. Especifica mejor el nombre."
-    return clientes.first(), None
-
-
-def _interpretar_consulta_local(texto):
-    t = _texto_normalizado(texto)
-
-    if not t:
-        return {'accion': 'vacia'}
-
-    if (
-        'situacion de la empresa' in t or
-        'estado de la empresa' in t or
-        'como va la empresa' in t or
-        'dime la situacion' in t
-    ):
-        return {'accion': 'diagnostico_empresa', 'periodo': '30d'}
-
-    if (
-        'analiza la situacion de la empresa' in t or
-        'analiza la empresa' in t or
-        'recomiendame acciones' in t or
-        'analiza la situacion de la empresa y recomiendame acciones concretas' in t
-    ):
-        return {'accion': 'analisis_ejecutivo', 'periodo': '30d'}
-
-    if 'abre comparativo' in t or 'ir a comparativo' in t or t == 'comparativo':
-        return {'accion': 'abrir_comparativo'}
-
-    if 'abre mercado' in t or 'ir a mercado' in t or t == 'mercado':
-        return {'accion': 'abrir_mercado'}
-
-    if 'abre analitica' in t or 'ir a analitica' in t or t == 'analitica':
-        return {'accion': 'abrir_analitica'}
-
-    if 'exporta ventas' in t or 'exportar ventas' in t or 'descarga ventas' in t:
-        return {'accion': 'exportar_ventas'}
-
-    if 'mejor vendedor' in t or 'quien vende mas' in t or 'top vendedor' in t:
-        return {'accion': 'mejor_vendedor'}
-
-    if 'resumen general' in t or 'resumen ejecutivo' in t:
-        return {'accion': 'resumen_general'}
-
-    m = re.search(r'crear cliente\s+(.+)', t)
-    if m:
-        return {'accion': 'crear_cliente', 'nombre': m.group(1).strip()}
-
-    m = re.search(r'desactivar cliente\s+(.+)', t)
-    if m:
-        return {'accion': 'desactivar_cliente', 'nombre': m.group(1).strip()}
-
-    m = re.search(r'activar cliente\s+(.+)', t)
-    if m:
-        return {'accion': 'activar_cliente', 'nombre': m.group(1).strip()}
-
-    return {'accion': 'desconocida'}
-
-
-@login_required
-def asistente_inicio(request):
-    respuesta = request.session.pop('asistente_respuesta', '')
-    titulo = request.session.pop('asistente_titulo', 'Asistente ejecutivo local')
-    recomendaciones = request.session.pop('asistente_recomendaciones', [])
-    confirmacion_pendiente = request.session.get('accion_pendiente')
-
-    return render(request, 'dashboard/asistente_inicio.html', {
-        'respuesta': respuesta,
-        'titulo_respuesta': titulo,
-        'recomendaciones': recomendaciones,
-        'confirmacion_pendiente': confirmacion_pendiente,
-    })
-
-
-@login_required
-def asistente_ejecutar(request):
-    if request.method != 'POST':
-        return redirect('asistente_inicio')
-
-    consulta = request.POST.get('consulta', '').strip()
-    interpretacion = _interpretar_consulta_local(consulta)
-    accion = interpretacion.get('accion')
-
-    if accion == 'vacia':
-        request.session['asistente_titulo'] = 'Asistente ejecutivo local'
-        request.session['asistente_respuesta'] = "Escribe una consulta o instrucción para comenzar."
-        request.session['asistente_recomendaciones'] = []
-        return redirect('asistente_inicio')
-
-    if accion == 'desconocida':
-        request.session['asistente_titulo'] = 'Consulta no reconocida'
-        request.session['asistente_respuesta'] = (
-            "No identifiqué la intención. Prueba con frases como: "
-            "'Dime la situación de la empresa', "
-            "'Analiza la situación de la empresa y recomiéndame acciones concretas', "
-            "'exportar ventas', 'abre comparativo', 'mejor vendedor', "
-            "'crear cliente Nombre', 'desactivar cliente Nombre'."
-        )
-        request.session['asistente_recomendaciones'] = []
-        return redirect('asistente_inicio')
-
-    if accion == 'abrir_comparativo':
-        return redirect('comparativo')
-
-    if accion == 'abrir_mercado':
-        return redirect('mercado_tiempo_real')
-
-    if accion == 'abrir_analitica':
-        return redirect('analitica')
-
-    if accion == 'exportar_ventas':
-        return redirect('exportar_ventas_excel')
-
-    if accion == 'resumen_general':
-        request.session['asistente_titulo'] = 'Resumen general'
-        request.session['asistente_respuesta'] = _resumen_general_local()
-        request.session['asistente_recomendaciones'] = []
-        return redirect('asistente_inicio')
-
-    if accion == 'mejor_vendedor':
-        request.session['asistente_titulo'] = 'Desempeño comercial'
-        request.session['asistente_respuesta'] = _mejor_vendedor_local()
-        request.session['asistente_recomendaciones'] = []
-        return redirect('asistente_inicio')
-
-    if accion == 'diagnostico_empresa':
-        data = _diagnostico_empresa(interpretacion.get('periodo', '30d'))
-        request.session['asistente_titulo'] = data['titulo']
-        request.session['asistente_respuesta'] = data['respuesta']
-        request.session['asistente_recomendaciones'] = data['recomendaciones']
-        return redirect('asistente_inicio')
-
-    if accion == 'analisis_ejecutivo':
-        data = _analisis_ejecutivo_empresa(interpretacion.get('periodo', '30d'))
-        request.session['asistente_titulo'] = data['titulo']
-        request.session['asistente_respuesta'] = data['respuesta']
-        request.session['asistente_recomendaciones'] = data['recomendaciones']
-        return redirect('asistente_inicio')
-
-    if accion == 'crear_cliente':
-        nombre = interpretacion.get('nombre', '').strip()
-        if not nombre:
-            request.session['asistente_titulo'] = 'Creación de cliente'
-            request.session['asistente_respuesta'] = "Indica el nombre del cliente que deseas crear."
-            request.session['asistente_recomendaciones'] = []
-            return redirect('asistente_inicio')
-
-        cliente = Cliente.objects.create(nombre=nombre, activo=True)
-        request.session['asistente_titulo'] = 'Creación de cliente'
-        request.session['asistente_respuesta'] = f"El cliente '{cliente.nombre}' fue creado correctamente."
-        request.session['asistente_recomendaciones'] = []
-        return redirect('asistente_inicio')
-
-    if accion in ['desactivar_cliente', 'activar_cliente']:
-        cliente, error = _buscar_cliente_unico(interpretacion.get('nombre', '').strip())
-
-        if error:
-            request.session['asistente_titulo'] = 'Acción sobre cliente'
-            request.session['asistente_respuesta'] = error
-            request.session['asistente_recomendaciones'] = []
-            return redirect('asistente_inicio')
-
-        request.session['accion_pendiente'] = {
-            'accion': accion,
-            'cliente_id': cliente.id,
-            'cliente_nombre': cliente.nombre,
-        }
-
-        verbo = 'desactivar' if accion == 'desactivar_cliente' else 'activar'
-        request.session['asistente_titulo'] = 'Confirmación requerida'
-        request.session['asistente_respuesta'] = f"¿Deseas {verbo} al cliente '{cliente.nombre}'?"
-        request.session['asistente_recomendaciones'] = []
-        return redirect('asistente_inicio')
-
-    request.session['asistente_titulo'] = 'Acción no implementada'
-    request.session['asistente_respuesta'] = "La intención fue detectada, pero todavía no está implementada."
-    request.session['asistente_recomendaciones'] = []
-    return redirect('asistente_inicio')
-
-
-@login_required
-def asistente_confirmar(request):
-    if request.method != 'POST':
-        return redirect('asistente_inicio')
-
-    decision = request.POST.get('decision', '').strip().lower()
-    pendiente = request.session.get('accion_pendiente')
-
-    if not pendiente:
-        request.session['asistente_titulo'] = 'Confirmación'
-        request.session['asistente_respuesta'] = "No hay ninguna acción pendiente por confirmar."
-        request.session['asistente_recomendaciones'] = []
-        return redirect('asistente_inicio')
-
-    if decision == 'cancelar':
-        request.session.pop('accion_pendiente', None)
-        request.session['asistente_titulo'] = 'Confirmación'
-        request.session['asistente_respuesta'] = "La acción fue cancelada."
-        request.session['asistente_recomendaciones'] = []
-        return redirect('asistente_inicio')
+    Responde en texto claro, profesional y directo.
+    """
 
     try:
-        cliente = Cliente.objects.get(id=pendiente['cliente_id'])
-    except Cliente.DoesNotExist:
-        request.session.pop('accion_pendiente', None)
-        request.session['asistente_titulo'] = 'Confirmación'
-        request.session['asistente_respuesta'] = "El cliente ya no existe."
-        request.session['asistente_recomendaciones'] = []
-        return redirect('asistente_inicio')
+        response = requests.post(
+            "http://localhost:11434/api/generate",
+            json={
+                "model": "llama3.2",  # puedes cambiar a phi si quieres más rápido
+                "prompt": prompt,
+                "stream": False
+            },
+            timeout=120
+        )
 
-    if pendiente['accion'] == 'desactivar_cliente':
-        cliente.activo = False
-        cliente.save(update_fields=['activo'])
-        mensaje = f"El cliente '{cliente.nombre}' fue desactivado correctamente."
-    elif pendiente['accion'] == 'activar_cliente':
-        cliente.activo = True
-        cliente.save(update_fields=['activo'])
-        mensaje = f"El cliente '{cliente.nombre}' fue activado correctamente."
-    else:
-        mensaje = "La acción pendiente no es válida."
+        data = response.json()
+        return data.get("response", "No se pudo generar el análisis.")
 
-    request.session.pop('accion_pendiente', None)
-    request.session['asistente_titulo'] = 'Acción ejecutada'
-    request.session['asistente_respuesta'] = mensaje
-    request.session['asistente_recomendaciones'] = []
-    return redirect('asistente_inicio')
+    except Exception as e:
+        return f"Error generando análisis con IA local: {str(e)}"

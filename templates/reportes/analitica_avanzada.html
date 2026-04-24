@@ -3,6 +3,7 @@
 {% block title %}Analítica Avanzada{% endblock %}
 
 {% block content %}
+
 <div class="page-header">
     <div>
         <h2>Analítica avanzada</h2>
@@ -107,12 +108,32 @@
             {% endfor %}
         </div>
         {% endif %}
+        
 
         <div style="margin-top: 16px; display:flex; gap:10px; flex-wrap:wrap;">
             <button class="btn btn-primary" type="submit">Aplicar filtros</button>
             <a href="{% url 'analitica_avanzada' %}" class="btn btn-secondary">Limpiar</a>
         </div>
     </form>
+</div>
+<div class="card" style="margin-top:20px;">
+    <h3 style="margin-top:0;">Analítica avanzada con IA</h3>
+
+    <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <input
+            type="text"
+            id="analiticaAvanzadaInput"
+            class="form-control"
+            placeholder="Ejemplo: compara ventas por vendedor vs categoría en 2024"
+            style="flex:1;"
+        >
+
+        <button id="analiticaAvanzadaBtn" class="btn btn-primary">
+            Analizar
+        </button>
+    </div>
+
+    <div id="analiticaAvanzadaResultado" style="margin-top:20px;"></div>
 </div>
 
 {% if sin_resultados %}
@@ -396,4 +417,275 @@
         }
     });
 </script>
+
+<script>
+    function getCookie(name) {
+        let cookieValue = null;
+        if (document.cookie && document.cookie !== '') {
+            const cookies = document.cookie.split(';');
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                    break;
+                }
+            }
+        }
+        return cookieValue;
+    }
+
+    function obtenerFiltrosActualesDesdeURL() {
+        const url = new URL(window.location.href);
+        const params = url.searchParams;
+
+        return {
+            fecha_inicio: params.get('fecha_inicio') || '',
+            fecha_fin: params.get('fecha_fin') || '',
+            clientes: params.getAll('cliente'),
+            vendedores: params.getAll('vendedor')
+        };
+    }
+
+    function escaparHTML(texto) {
+        const div = document.createElement('div');
+        div.innerText = texto;
+        return div.innerHTML;
+    }
+
+    function cargarChartJS() {
+        return new Promise((resolve, reject) => {
+            if (window.Chart) {
+                resolve();
+                return;
+            }
+
+            const script = document.createElement('script');
+            script.src = 'https://cdn.jsdelivr.net/npm/chart.js';
+            script.onload = resolve;
+            script.onerror = reject;
+            document.head.appendChild(script);
+        });
+    }
+
+    async function renderGraficaEnAnalitica(contenedor, grafica) {
+        await cargarChartJS();
+
+        const chartId = 'chart_analitica_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+        const wrapper = document.createElement('div');
+        wrapper.style.marginTop = '16px';
+        wrapper.innerHTML = `
+            <div style="margin-top:12px;">
+                <canvas id="${chartId}" height="110"></canvas>
+            </div>
+        `;
+        contenedor.appendChild(wrapper);
+
+        const ctx = document.getElementById(chartId).getContext('2d');
+
+        new Chart(ctx, {
+            type: grafica.chart_type || 'bar',
+            data: {
+                labels: grafica.labels || [],
+                datasets: [{
+                    label: grafica.title || 'Datos',
+                    data: grafica.data || [],
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                responsive: true
+            }
+        });
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        const input = document.getElementById('analiticaAvanzadaInput');
+        const btn = document.getElementById('analiticaAvanzadaBtn');
+        const resultado = document.getElementById('analiticaAvanzadaResultado');
+
+        if (!input || !btn || !resultado) return;
+
+        btn.addEventListener('click', async function () {
+            const mensaje = input.value.trim();
+            if (!mensaje) return;
+
+            const filtros = obtenerFiltrosActualesDesdeURL();
+            resultado.innerHTML = '<p>Procesando análisis...</p>';
+
+            try {
+                const response = await fetch("{% url 'chatbot_dashboard' %}", {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': getCookie('csrftoken')
+                    },
+                    body: JSON.stringify({
+                        mensaje: mensaje,
+                        fecha_inicio: filtros.fecha_inicio,
+                        fecha_fin: filtros.fecha_fin,
+                        clientes: filtros.clientes,
+                        vendedores: filtros.vendedores
+                    })
+                });
+
+                if (!response.ok) {
+                    const textoError = await response.text();
+                    console.error('Respuesta no OK:', textoError);
+                    throw new Error('Error HTTP ' + response.status);
+                }
+
+                const data = await response.json();
+                resultado.innerHTML = `<div>${escaparHTML(data.respuesta || '')}</div>`;
+
+                if (data.tipo === 'grafica' && data.grafica) {
+                    await renderGraficaEnAnalitica(resultado, data.grafica);
+                }
+
+                if (data.tipo === 'comparativa_graficas' && data.graficas) {
+                    for (const grafica of data.graficas) {
+                        await renderGraficaEnAnalitica(resultado, grafica);
+                    }
+                }
+
+            } catch (error) {
+                console.error('Error en analítica avanzada:', error);
+                resultado.innerHTML = '<p>Error al procesar la consulta.</p>';
+            }
+        });
+    });
+</script>
+
 {% endblock %}
+
+<script>
+    function getCookie(name) {
+        let cookieValue = null;
+        if (document.cookie && document.cookie !== '') {
+            const cookies = document.cookie.split(';');
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                    break;
+                }
+            }
+        }
+        return cookieValue;
+    }
+
+    function obtenerFiltrosActualesDesdeURL() {
+        const url = new URL(window.location.href);
+        const params = url.searchParams;
+
+        return {
+            fecha_inicio: params.get('fecha_inicio') || '',
+            fecha_fin: params.get('fecha_fin') || '',
+            clientes: params.getAll('clientes'),
+            vendedores: params.getAll('vendedores')
+        };
+    }
+
+    function escaparHTML(texto) {
+        const div = document.createElement('div');
+        div.innerText = texto;
+        return div.innerHTML;
+    }
+
+    function cargarChartJS() {
+        return new Promise((resolve, reject) => {
+            if (window.Chart) {
+                resolve();
+                return;
+            }
+
+            const script = document.createElement('script');
+            script.src = 'https://cdn.jsdelivr.net/npm/chart.js';
+            script.onload = resolve;
+            script.onerror = reject;
+            document.head.appendChild(script);
+        });
+    }
+
+    async function renderGrafica(contenedor, grafica) {
+        await cargarChartJS();
+
+        const chartId = 'chart_' + Date.now();
+        const wrapper = document.createElement('div');
+
+        wrapper.innerHTML = `
+            <div style="margin-top:20px;">
+                <canvas id="${chartId}" height="110"></canvas>
+            </div>
+        `;
+
+        contenedor.appendChild(wrapper);
+
+        const ctx = document.getElementById(chartId).getContext('2d');
+
+        new Chart(ctx, {
+            type: grafica.chart_type || 'bar',
+            data: {
+                labels: grafica.labels || [],
+                datasets: [{
+                    label: grafica.title || 'Datos',
+                    data: grafica.data || [],
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                responsive: true
+            }
+        });
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        const input = document.getElementById('analiticaAvanzadaInput');
+        const btn = document.getElementById('analiticaAvanzadaBtn');
+        const resultado = document.getElementById('analiticaAvanzadaResultado');
+
+        if (!input || !btn || !resultado) return;
+
+        btn.addEventListener('click', async function () {
+            const mensaje = input.value.trim();
+            if (!mensaje) return;
+
+            const filtros = obtenerFiltrosActualesDesdeURL();
+
+            resultado.innerHTML = '<p>Procesando análisis...</p>';
+
+            try {
+                const response = await fetch("{% url 'chatbot_dashboard' %}", {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': getCookie('csrftoken')
+                    },
+                    body: JSON.stringify({
+                        mensaje: mensaje,
+                        fecha_inicio: filtros.fecha_inicio,
+                        fecha_fin: filtros.fecha_fin,
+                        clientes: filtros.clientes,
+                        vendedores: filtros.vendedores
+                    })
+                });
+
+                const data = await response.json();
+
+                resultado.innerHTML = `<div>${escaparHTML(data.respuesta || '')}</div>`;
+
+                if (data.tipo === 'grafica' && data.grafica) {
+                    await renderGrafica(resultado, data.grafica);
+                }
+
+                if (data.tipo === 'comparativa_graficas' && data.graficas) {
+                    for (const g of data.graficas) {
+                        await renderGrafica(resultado, g);
+                    }
+                }
+
+            } catch (error) {
+                resultado.innerHTML = '<p>Error al procesar la consulta.</p>';
+            }
+        });
+    });
+</script>

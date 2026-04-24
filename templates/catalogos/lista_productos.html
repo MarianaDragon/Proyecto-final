@@ -32,10 +32,10 @@
                     <td>${{ producto.precio }}</td>
                     <td>{{ producto.stock }}</td>
                     <td>
-                        {% if producto.activo %}
-                            <span class="badge badge-success">Activo</span>
+                        {% if producto.stock == 0 %}
+                            <span class="badge bb-danger">Agotado</span>
                         {% else %}
-                            <span class="badge badge-muted">Inactivo</span>
+                            <span class="badge bb-success">{{producto.stock}}</span>
                         {% endif %}
                     </td>
                 </tr>

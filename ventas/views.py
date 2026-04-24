@@ -4,22 +4,12 @@ from .models import Venta
 from catalogos.models import Cliente, Vendedor
 from datetime import datetime
 from django.utils import timezone
-from django.contrib.auth.decorators import login_required
-from django.core.paginator import Paginator
-from django.shortcuts import render
 
 
-
-@login_required
 def lista_ventas(request):
-    ventas_qs = Venta.objects.select_related(
+    ventas = Venta.objects.select_related(
         'cliente', 'sucursal', 'vendedor', 'metodo_pago'
-    ).order_by('-fecha')
-
-    paginator = Paginator(ventas_qs, 25)
-    page_number = request.GET.get('page')
-    ventas = paginator.get_page(page_number)
-
+    ).all()
     return render(request, 'ventas/lista_ventas.html', {'ventas': ventas})
 
 

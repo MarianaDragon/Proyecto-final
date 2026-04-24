@@ -1,141 +1,184 @@
 {% extends 'base.html' %}
-{% load humanize %}
 {% block title %}Mercado | SI Ejecutivo{% endblock %}
 
 {% block content %}
 <div class="page-header">
     <div>
         <h2>Mercado en tiempo real</h2>
-        <p>Monitoreo ejecutivo del comportamiento comercial reciente.</p>
+        <p>Monitoreo externo del entorno comercial, señales estratégicas y contexto competitivo.</p>
     </div>
     <a href="{% url 'inicio' %}" class="btn btn-secondary">Volver al inicio</a>
 </div>
 
-<div class="grid grid-4" style="margin-bottom: 18px;">
+<div class="card" style="margin-bottom:20px;">
+    <h3 style="margin-top:0;">Análisis estratégico con IA</h3>
+    <pre style="white-space:pre-wrap; font-family:inherit; margin:0;">{{ resumen_ia }}</pre>
+</div>
+
+<div class="card" style="margin-bottom:20px;">
+    <h3 style="margin-top:0;">Resumen ejecutivo del entorno</h3>
+    <p class="text-muted" style="line-height:1.8; margin-bottom:0;">
+        {{ resumen_ejecutivo }}
+    </p>
+</div>
+
+<div class="grid grid-4" style="margin-bottom:20px;">
+    {% for item in indicadores %}
     <div class="card">
-        <div class="kpi-label">Ventas recientes</div>
-        <div class="kpi">${{ total_actual|floatformat:2|intcomma }}</div>
-    </div>
-    <div class="card">
-        <div class="kpi-label">Operaciones</div>
-        <div class="kpi">{{ cantidad_actual|intcomma }}</div>
-    </div>
-    <div class="card">
-        <div class="kpi-label">Ticket promedio</div>
-        <div class="kpi">${{ ticket_promedio|floatformat:2|intcomma }}</div>
-    </div>
-    <div class="card">
-        <div class="kpi-label">Variación</div>
-        <div class="kpi">
-            {% if variacion > 0 %}+{% endif %}{{ variacion|floatformat:2 }}%
+        <div class="kpi-label">{{ item.titulo }}</div>
+        <div class="kpi">{{ item.valor }}</div>
+
+        <div style="margin-top:8px;">
+            {% if item.tipo == 'sube' %}
+                <span class="badge" style="background:rgba(34,197,94,.15); color:#86efac;">
+                    {{ item.variacion }}
+                </span>
+            {% elif item.tipo == 'baja' %}
+                <span class="badge" style="background:rgba(59,130,246,.15); color:#93c5fd;">
+                    {{ item.variacion }}
+                </span>
+            {% else %}
+                <span class="badge" style="background:rgba(148,163,184,.15); color:#cbd5e1;">
+                    {{ item.variacion }}
+                </span>
+            {% endif %}
         </div>
+
+        <p class="text-muted" style="margin-top:12px;">
+            {{ item.descripcion }}
+        </p>
+    </div>
+    {% endfor %}
+</div>
+
+<div class="grid grid-2" style="margin-bottom:20px;">
+    <div class="card">
+        <h3 style="margin-top:0;">Tendencia del mercado</h3>
+        <canvas id="chartMercado" height="120"></canvas>
+    </div>
+
+    <div class="card">
+        <h3 style="margin-top:0;">Competencia / contexto</h3>
+        <ul class="list-clean">
+            {% for item in contexto_competitivo %}
+                <li>{{ item }}</li>
+            {% empty %}
+                <li>No hay contexto competitivo disponible.</li>
+            {% endfor %}
+        </ul>
     </div>
 </div>
 
-<div class="grid grid-3">
+<div class="grid grid-2">
     <div class="card">
-        <h3>Tendencias del mercado</h3>
-        {% if top_categorias %}
+        <h3 style="margin-top:0;">Señales del mercado</h3>
         <div class="table-wrap">
             <table class="table-theme">
                 <thead>
                     <tr>
-                        <th>Categoría</th>
-                        <th>Ingreso</th>
-                        <th>Unidades</th>
+                        <th>Factor</th>
+                        <th>Estado</th>
+                        <th>Impacto</th>
+                        <th>Detalle</th>
                     </tr>
                 </thead>
                 <tbody>
-                    {% for item in top_categorias %}
+                    {% for item in señales_mercado %}
                     <tr>
-                        <td>{{ item.producto__categoria__nombre }}</td>
-                        <td>${{ item.total_vendido|floatformat:2|intcomma }}</td>
-                        <td>{{ item.unidades|intcomma }}</td>
+                        <td>{{ item.factor }}</td>
+                        <td>{{ item.estado }}</td>
+                        <td>{{ item.impacto }}</td>
+                        <td>{{ item.detalle }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="4">Sin señales disponibles.</td>
                     </tr>
                     {% endfor %}
                 </tbody>
             </table>
         </div>
-        {% else %}
-        <p class="empty-state">No hay datos suficientes para mostrar tendencias.</p>
-        {% endif %}
     </div>
 
     <div class="card">
-        <h3>Competencia / contexto</h3>
-        {% if top_sucursales %}
-        <div class="table-wrap">
-            <table class="table-theme">
-                <thead>
-                    <tr>
-                        <th>Sucursal</th>
-                        <th>Ciudad</th>
-                        <th>Ingreso</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for item in top_sucursales %}
-                    <tr>
-                        <td>{{ item.sucursal__nombre }}</td>
-                        <td>{{ item.sucursal__ciudad }}</td>
-                        <td>${{ item.total_vendido|floatformat:2|intcomma }}</td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-        {% else %}
-        <p class="empty-state">No hay actividad reciente por sucursal.</p>
-        {% endif %}
-    </div>
-
-    <div class="card">
-        <h3>Observaciones estratégicas</h3>
-        {% if observaciones %}
-            <ul class="list-clean">
-                {% for obs in observaciones %}
-                <li>{{ obs }}</li>
-                {% endfor %}
-            </ul>
-        {% else %}
-            <p class="empty-state">Aún no hay observaciones generadas.</p>
-        {% endif %}
+        <h3 style="margin-top:0;">Observaciones estratégicas</h3>
+        <ul class="list-clean">
+            {% for item in observaciones_estrategicas %}
+                <li>{{ item }}</li>
+            {% empty %}
+                <li>No hay observaciones disponibles.</li>
+            {% endfor %}
+        </ul>
     </div>
 </div>
 
-<div class="grid grid-2" style="margin-top: 18px;">
-    <div class="card">
-        <h3>Vendedores destacados</h3>
-        {% if top_vendedores %}
-            <ul class="list-clean">
-                {% for item in top_vendedores %}
-                <li>
-                    <strong>{{ item.vendedor__nombre }}</strong> ·
-                    ${{ item.total_vendido|floatformat:2|intcomma }} ·
-                    {{ item.operaciones }} operaciones
-                </li>
-                {% endfor %}
-            </ul>
-        {% else %}
-            <p class="empty-state">Sin información reciente.</p>
-        {% endif %}
-    </div>
+<script>
+    const mercadoLabels = {{ tendencia_labels_json|safe }};
+    const mercadoData = {{ tendencia_valores_json|safe }};
 
-    <div class="card">
-        <h3>Métodos de pago dominantes</h3>
-        {% if metodos_pago %}
-            <ul class="list-clean">
-                {% for item in metodos_pago %}
-                <li>
-                    <strong>{{ item.metodo_pago__nombre }}</strong> ·
-                    ${{ item.total_vendido|floatformat:2|intcomma }} ·
-                    {{ item.operaciones }} operaciones
-                </li>
-                {% endfor %}
-            </ul>
-        {% else %}
-            <p class="empty-state">Sin información reciente.</p>
-        {% endif %}
-    </div>
-</div>
+    if (document.getElementById('chartMercado')) {
+        new Chart(document.getElementById('chartMercado'), {
+            type: 'line',
+            data: {
+                labels: mercadoLabels,
+                datasets: [{
+                    label: 'Índice de mercado',
+                    data: mercadoData,
+                    tension: 0.35,
+                    borderWidth: 2
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: {
+                    legend: {
+                        labels: { color: '#e5e7eb' }
+                    }
+                },
+                scales: {
+                    x: {
+                        ticks: { color: '#cbd5e1' },
+                        grid: { color: 'rgba(148,163,184,.15)' }
+                    },
+                    y: {
+                        ticks: { color: '#cbd5e1' },
+                        grid: { color: 'rgba(148,163,184,.15)' }
+                    }
+                }
+            }
+        });
+    }
+</script>
 {% endblock %}
+
+<div class="card" style="margin-top:20px;">
+    <h3 style="margin-top:0;">Histórico del mercado</h3>
+    <div class="table-wrap">
+        <table class="table-theme">
+            <thead>
+                <tr>
+                    <th>Fecha</th>
+                    <th>USD/MXN</th>
+                    <th>Inflación</th>
+                    <th>Demanda</th>
+                    <th>Costo insumos</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in historico %}
+                <tr>
+                    <td>{{ item.fecha|date:"d/m/Y" }}</td>
+                    <td>{{ item.usd_mxn }}</td>
+                    <td>{{ item.inflacion }}%</td>
+                    <td>{{ item.demanda }}</td>
+                    <td>${{ item.costo_insumos }}</td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="5">Sin histórico disponible.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>

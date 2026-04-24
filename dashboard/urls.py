@@ -1,34 +1,22 @@
 from django.urls import path
-from . import views
 from .views import (
-    inicio, 
-    reporte_mensual, 
-    exportar_ventas_excel, 
-    dashboard_comparativo, 
-    mercado_tiempo_real, 
+    inicio,
     opciones_filtros,
+    reporte_mensual,
+    exportar_ventas_excel,
+    importar_ventas_excel,
+    dashboard_comparativo,
+    mercado_tiempo_real,
+    chatbot_dashboard,
 )
 
-
 urlpatterns = [
-    path('', views.inicio, name='inicio'),
-    path('reporte-mensual/', views.reporte_mensual, name='reporte_mensual'),
-    path('comparativo/', views.dashboard_comparativo, name='comparativo'),
-    path('analitica/', views.analitica, name='analitica'),
-    path('agente-guia/', views.asistente_inicio, name='asistente_inicio'),
-    path('agente-guia/ejecutar/', views.asistente_ejecutar, name='asistente_ejecutar'),
-    path('agente-guia/confirmar/', views.asistente_confirmar, name='asistente_confirmar'),
-    path('mercado/', views.mercado_tiempo_real, name='mercado_tiempo_real'),
-    path('exportar-excel/', views.exportar_ventas_excel, name='exportar_ventas_excel'),
-    path('opciones-filtros/', views.opciones_filtros, name='opciones_filtros'),
-    ]
-
- 
- 
- 
- 
- 
- 
- 
- 
- 
+    path('', inicio, name='inicio'),
+    path('opciones-filtros/', opciones_filtros, name='opciones_filtros'),
+    path('reporte-mensual/', reporte_mensual, name='reporte_mensual'),
+    path('exportar-excel/', exportar_ventas_excel, name='exportar_ventas_excel'),
+    path('importar-excel/', importar_ventas_excel, name='importar_ventas_excel'),
+    path('comparativo/', dashboard_comparativo, name='dashboard_comparativo'),
+    path('mercado/', mercado_tiempo_real, name='mercado_tiempo_real'),
+    path('chatbot/', chatbot_dashboard, name='chatbot_dashboard'),
+]
