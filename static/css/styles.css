@@ -141,9 +141,9 @@ body{
 }
 
 .btn-danger{
-    background: rgba(239,68,68,.14);
+    background: #ef444424;
     color: #fecaca;
-    border:1px solid rgba(239,68,68,.35);
+    border:1px solid #ef444459;
 }
 
 .btn:hover{
@@ -247,7 +247,7 @@ body{
     color:#fff;
     font-weight:700;
     font-size:1rem;
-    border:2px solid rgba(255,255,255,.12);
+    border:2px solid #ffffff1f;
 }
 
 .avatar-row{
